@@ -1,0 +1,1363 @@
+<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Dispatch previews</title><style>* {
+  box-sizing: border-box;
+}
+body {
+  margin: auto;
+  max-width: 1440px;
+  background: #f3f5f8;
+  color: #132536;
+  font:
+    16px system-ui,
+    sans-serif;
+  padding: 0 5% 40px;
+}
+header,
+aside div,
+.summary,
+nav,
+.mapbar,
+.steps {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+header {
+  padding: 22px 0;
+  border-bottom: 1px solid #d9dfe6;
+  margin-bottom: 28px;
+}
+strong {
+  font-size: 25px;
+  letter-spacing: -1px;
+}
+i {
+  display: inline-grid;
+  place-items: center;
+  background: #1944bd;
+  color: white;
+  border-radius: 12px;
+  width: 40px;
+  height: 40px;
+  font-style: normal;
+}
+small,
+header span {
+  font: bold 11px monospace;
+  letter-spacing: 1.6px;
+  text-transform: uppercase;
+  color: #2454bc;
+}
+header span {
+  margin-left: auto;
+}
+main {
+  display: grid;
+  grid-template-columns: minmax(340px, 35%) 1fr;
+  gap: 24px;
+}
+section,
+article,
+aside {
+  border: 1px solid #dce1e9;
+  border-radius: 22px;
+  background: white;
+  padding: 30px;
+  box-shadow: 0 8px 22px #18305006;
+}
+.board,
+article {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+article {
+  flex: 1;
+  padding: 0;
+  overflow: hidden;
+}
+nav {
+  margin: 0 0 14px;
+  font-size: 14px;
+}
+nav button,
+.mapbar button,
+header button {
+  width: auto;
+  padding: 10px 15px;
+  margin: 0;
+  background: white;
+  color: #233753;
+}
+nav button[aria-pressed='true'] {
+  background: #163780;
+  color: white;
+}
+.mapbar,
+footer {
+  padding: 12px 20px;
+}
+.mapbar,
+.summary,
+aside div {
+  justify-content: space-between;
+}
+.mapbar button {
+  background: #eff3fc;
+  color: #1645ac;
+}
+.map,
+.board article > svg {
+  flex: 1;
+  width: 100%;
+  min-height: 390px;
+  background: #e9e9df;
+}
+.board article > svg {
+  height: 0;
+  font: bold 14px Arial;
+  fill: #243931;
+}
+.board article > svg g {
+  cursor: pointer;
+}
+.board article > svg text {
+  paint-order: stroke;
+  stroke: #f7f8f4;
+  stroke-width: 4px;
+}
+h1 {
+  font-size: clamp(34px, 3vw, 46px);
+  letter-spacing: -2px;
+  margin: 14px 0;
+}
+h2 {
+  font-size: 19px;
+  margin: 10px 0;
+}
+p,
+footer,
+label {
+  color: #536579;
+  line-height: 1.5;
+  font-size: 14px;
+}
+label {
+  display: block;
+  margin: 12px 0;
+  font-weight: 600;
+}
+button,
+input:not([type='checkbox']),
+select {
+  display: block;
+  width: 100%;
+  border-radius: 12px;
+  padding: 14px;
+  margin: 9px 0;
+  font: inherit;
+  background: #f5f7fb;# Dispatch
+## A Real-Time Driver Matching and Ride Booking System
+> A production-style full-stack application that handles end-to-end ride booking — using Redis geospatial indexing to find nearby drivers in under 1ms, a weighted scoring algorithm to pick the best match, and Kafka event streaming to assign them asynchronously in real time.
+
+<div align="center">
+
+![Java](https://img.shields.io/badge/Java-17-orange?style=flat-square&logo=openjdk)
+![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.2-green?style=flat-square&logo=springboot)
+![React](https://img.shields.io/badge/React-18-blue?style=flat-square&logo=react)
+![Vite](https://img.shields.io/badge/Vite-5-purple?style=flat-square&logo=vite)
+![Redis](https://img.shields.io/badge/Redis-7.2-red?style=flat-square&logo=redis)
+![Kafka](https://img.shields.io/badge/Kafka-3.x-black?style=flat-square&logo=apachekafka)
+![MySQL](https://img.shields.io/badge/MySQL-8.0-blue?style=flat-square&logo=mysql)
+![Docker](https://img.shields.io/badge/Docker-Compose-blue?style=flat-square&logo=docker)
+
+</div>
+
+---
+
+## What is Dispatch?
+
+**Dispatch** is a full-stack ride-hailing platform that automates the complete driver dispatching pipeline:
+
+- Drivers stream GPS locations in real time
+- A user books a ride from the React frontend
+- Redis geospatial indexing finds nearby drivers in under 1ms
+- A scoring algorithm picks the **best** driver — not just the closest
+- Kafka event streaming notifies and assigns the driver asynchronously
+- **Distributed Saga Orchestration** coordinates transactions and rollbacks across services (driver lock, ride matching, booking, and payment)
+- Secure **Razorpay Payment Integration** handles card/UPI checkouts with HMAC-SHA256 signature verification and automatic refund compensations
+- The user tracks the ride through its full lifecycle on an interactive map
+
+All of this happens **asynchronously**, in **under 10 seconds**, end-to-end.
+
+---
+
+## Application Preview
+### Home Page
+![Home](./assests/img.png)
+
+### Book Ride
+![Book](./assests/img_1.png)
+![Book](./assests/img_3.png)
+
+### Track Ride
+![Track](./assests/img_4.png)
+![Track](./assests/img_5.png)
+
+### Make Payment
+![Payment](./assests/img_6.png)
+![Payment](./assests/img_7.png)
+![Payment](./assests/img_8.png)
+
+
+## Frontend Preview
+
+The React frontend includes:
+
+| Page | Description |
+|---|---|
+| **Home** | Landing page with project overview |
+| **Book a Ride** | Form to enter pickup/drop, see estimated fare |
+| **Track Ride** | Live ride status tracker with polling |
+| **History** | All past rides for a user |
+
+**Key Components:**
+- `MapView.jsx` — Interactive map showing pickup, drop, and driver location
+- `RideBookingForm.jsx` — Ride request form with fare preview
+- `RideStatusTracker.jsx` — Live status updates (REQUESTED → DRIVER\_ASSIGNED → IN\_PROGRESS → COMPLETED)
+- `DriverSimulator.jsx` — Dev tool to register fake drivers directly from the UI
+- `StatusBadge.jsx` — Colour-coded ride status indicator
+- `useRidePolling.js` — Custom hook that polls ride status every 3 seconds
+
+---
+
+## Architecture
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│                         DISPATCH                                 │
+│                                                                  │
+│   ┌─────────────────────────────────┐                            │
+│   │        React Frontend           │                            │ 
+│   │  Book Ride · Track · History    │                            │
+│   └──────────┬──────────────────────┘                            │
+│              │ HTTP (REST API calls)                             │
+│    ┌─────────▼──────────┐   ┌──────────────────────────────┐     │
+│    │   Ride-Service      │   │      Location-Service        │    │
+│    │   (port 8082)       │   │        (port 8081)           │    │
+│    │                     │   │                              │    │
+│    │  Fare Calculation   │   │  GEOADD / GEOSEARCH / GEOPOS │    │
+│    │  Ride Lifecycle     │   └──────────────┬───────────────┘    │
+│    │  Kafka Producer     │                  │                    │ 
+│    └──────┬──────────────┘               Redis                   │ 
+│           │  ride.requested           Geo Index                  │
+│           ▼                              ▲                       │
+│        Kafka  ──────────────────────────►│                       │
+│           │                    ┌─────────┴──────────┐            │
+│           │  driver.found      │  Matching-Service  │            │ 
+│           ◄────────────────────│    (port 8083)     │            │
+│           │                    │                    │            │
+│           │                    │  Score & Rank      │            │
+│    ┌──────▼──────────┐         │  Driver Selection  │            │
+│    │     MySQL       │         └────────────────────┘            │
+│    │  (rides table)  │                                           │
+│    └─────────────────┘                                           │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+##  Services & Pages
+
+### Backend Services
+
+| Service | Port | Responsibility |
+|---|---|---|
+| **Location-Service** | `8081` | Stores and queries driver GPS via Redis geospatial index |
+| **Ride-Service** | `8082` | Manages ride lifecycle, fare calculation, Kafka events |
+| **Matching-Service** | `8083` | Finds, scores, and assigns the best nearby driver |
+
+### Frontend Pages
+
+| Page | Route | Description |
+|---|---|---|
+| **Home** | `/` | Landing page |
+| **Book Ride** | `/book` | Book a new ride |
+| **Track Ride** | `/track/:rideId` | Live ride status tracking |
+| **History** | `/history` | User's past rides |
+
+---
+
+##  Tech Stack
+
+### Frontend
+| Technology | Purpose |
+|---|---|
+| React 18 | UI framework |
+| Vite | Build tool and dev server |
+| React Router | Client-side routing |
+| Axios | HTTP client for API calls |
+| Custom Hooks | `useRidePolling` for live status |
+
+### Backend
+| Technology | Purpose |
+|---|---|
+| Java 17 | Language |
+| Spring Boot 3.2 | Framework |
+| Redis 7.2 | Geospatial driver location index |
+| Apache Kafka | Async event streaming between services |
+| MySQL 8.0 | Persistent ride storage |
+| Spring Data JPA | ORM for MySQL |
+| Docker Compose | Local infrastructure |
+
+---
+
+
+## Getting Started
+
+### Step 1 — Clone the Repository
+
+```bash
+git clone https://github.com/sarthak-jain03/Dispatch.git
+cd Dispatch
+```
+
+### Step 2 — Start Infrastructure
+
+Start Redis, Kafka, Zookeeper, and MySQL with one command:
+
+```bash
+docker compose up -d
+```
+
+Verify containers are running:
+
+```bash
+docker compose ps
+```
+
+All five should show `running`:
+```
+NAME         STATUS
+zookeeper    running
+kafka        running
+redis        running
+mysql        running
+kafka-ui     running
+```
+
+---
+
+### Step 3 — Start Backend Services
+
+Open **three separate terminals:**
+
+**Terminal 1 — Location Service**
+```bash
+cd location-service
+
+# Mac / Linux
+./mvnw spring-boot:run
+
+# Windows
+mvnw.cmd spring-boot:run
+```
+
+**Terminal 2 — Ride Service**
+```bash
+cd ride-service
+./mvnw spring-boot:run      # or mvnw.cmd on Windows
+```
+
+**Terminal 3 — Matching Service**
+```bash
+cd matching-service
+./mvnw spring-boot:run      # or mvnw.cmd on Windows
+```
+
+Expected output in each terminal:
+```
+✅ Location Service  started on port 8081
+✅ Ride Service      started on port 8082
+✅ Matching Service  started on port 8083
+```
+
+---
+
+### Step 4 — Start the Frontend
+
+Open a **fourth terminal:**
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Visit **http://localhost:5173** in your browser.
+
+---
+
+##  Testing the Flow
+
+1. Open **http://localhost:5173**
+2. Go to **Book a Ride** → use the Driver Simulator to add drivers
+3. Fill in pickup and drop location → Submit
+4. You'll be redirected to **Track Ride** — watch the status update live
+5. Visit **History** to see completed rides
+
+
+---
+
+## API Reference
+
+### Location Service — `http://localhost:8081`
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/location/update` | Driver sends current GPS location |
+| `GET` | `/location/nearby?lat=&lng=&radius=&limit=` | Find drivers within radius |
+| `GET` | `/location/driver/{driverId}` | Get a specific driver's position |
+| `DELETE` | `/location/driver/{driverId}` | Remove driver from available pool |
+
+### Ride Service — `http://localhost:8082`
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/ride/request` | User books a ride |
+| `GET` | `/ride/{rideId}` | Get ride details and status |
+| `GET` | `/ride/user/{userId}` | Get all rides for a user |
+| `PUT` | `/ride/{rideId}/arrived` | Driver arrived at pickup |
+| `PUT` | `/ride/{rideId}/start` | Ride started |
+| `PUT` | `/ride/{rideId}/complete` | Ride completed |
+| `PUT` | `/ride/{rideId}/cancel` | Cancel the ride |
+| `GET` | `/ride/health` | Health check |
+| `POST` | `/payment/create-order` | Create Razorpay order for completed ride |
+| `POST` | `/payment/verify` | Verify Razorpay payment signature (HMAC-SHA256) |
+| `GET` | `/payment/{rideId}/status` | Get current payment status of a ride |
+
+### Matching Service — `http://localhost:8083`
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/matching/health` | Health check |
+| `GET` | `/matching/config` | View algorithm configuration |
+
+---
+
+## Distributed Saga & Locking Architecture
+
+### 1. Redis Distributed Locking
+To prevent race conditions where multiple drivers might lock or accept the same ride, a distributed lock is acquired on the `rideId` in Redis during assignment:
+* **Key:** `lock:ride:{rideId}`
+* Ensures exclusive transactional assignment for matching.
+
+### 2. Saga Orchestrator & Compensating Transactions
+Distributed actions are coordinated using a **Local Saga Orchestrator** pattern in the `ride-service`. Each step has a corresponding compensation event if a subsequent process fails:
+* **Ride Request & Match Initiation** (`MATCHING_REQUESTED`) 
+  * *Compensation:* Marks ride as `MATCHING_FAILED`.
+* **Driver Selection & Lock** (`DRIVER_ASSIGNED`)
+  * *Compensation:* Releases Redis lock, cancels the ride, and makes the driver available.
+* **Razorpay Order Creation** (`PAYMENT_ORDER_CREATED`)
+  * *Compensation:* Marks the ride status as `PAYMENT_FAILED`.
+* **Signature Verification** (`PAYMENT_VERIFIED`)
+  * *Compensation:* Triggers an automatic Razorpay Refund if payment was captured but verification failed.
+
+---
+
+##  Kafka Topics
+
+| Topic | Producer | Consumer | When |
+|---|---|---|---|
+| `ride.requested` | Ride-Service | Matching-Service | User books a ride |
+| `driver.found` | Matching-Service | Ride-Service | Driver is assigned |
+| `ride.matching.failed` | Matching-Service | Ride-Service | No nearby driver matches the request |
+
+---
+
+##  Ride Status Lifecycle
+
+```
+REQUESTED ──► DRIVER_ASSIGNED ──► DRIVER_ARRIVED ──► IN_PROGRESS ──► COMPLETED ──► PAYMENT_PENDING ──► PAYMENT_COMPLETED
+    │                                                                                     │
+    └─────────────────────────────────────────────────────────────────────────────► CANCELLED / PAYMENT_FAILED
+```
+
+The React frontend's `useRidePolling` hook polls `GET /ride/{rideId}` every 3 seconds and updates the UI automatically as the status changes.
+
+---
+
+
+##  Author
+
+**Sarthak Jain**\
+Email: sarthakjain4452@gmail.com\
+[GitHub](https://github.com/sarthak-jain03) \
+[LinkedIn](https://www.linkedin.com/in/sarthak-jain-3a2b38276/)
+
+---
+# Dispatch
+## A Real-Time Driver Matching and Ride Booking System
+> A production-style full-stack application that handles end-to-end ride booking — using Redis geospatial indexing to find nearby drivers in under 1ms, a weighted scoring algorithm to pick the best match, and Kafka event streaming to assign them asynchronously in real time.
+
+<div align="center">
+
+![Java](https://img.shields.io/badge/Java-17-orange?style=flat-square&logo=openjdk)
+![Spring Boot](https://img.shields.io/badge/Spring_Boot-3.2-green?style=flat-square&logo=springboot)
+![React](https://img.shields.io/badge/React-18-blue?style=flat-square&logo=react)
+![Vite](https://img.shields.io/badge/Vite-5-purple?style=flat-square&logo=vite)
+![Redis](https://img.shields.io/badge/Redis-7.2-red?style=flat-square&logo=redis)
+![Kafka](https://img.shields.io/badge/Kafka-3.x-black?style=flat-square&logo=apachekafka)
+![MySQL](https://img.shields.io/badge/MySQL-8.0-blue?style=flat-square&logo=mysql)
+![Docker](https://img.shields.io/badge/Docker-Compose-blue?style=flat-square&logo=docker)
+
+</div>
+
+---
+
+## What is Dispatch?
+
+**Dispatch** is a full-stack ride-hailing platform that automates the complete driver dispatching pipeline:
+
+- Drivers stream GPS locations in real time
+- A user books a ride from the React frontend
+- Redis geospatial indexing finds nearby drivers in under 1ms
+- A scoring algorithm picks the **best** driver — not just the closest
+- Kafka event streaming notifies and assigns the driver asynchronously
+- **Distributed Saga Orchestration** coordinates transactions and rollbacks across services (driver lock, ride matching, booking, and payment)
+- Secure **Razorpay Payment Integration** handles card/UPI checkouts with HMAC-SHA256 signature verification and automatic refund compensations
+- The user tracks the ride through its full lifecycle on an interactive map
+
+All of this happens **asynchronously**, in **under 10 seconds**, end-to-end.
+
+---
+
+## Application Preview
+### Home Page
+![Home](./assests/img.png)
+
+### Book Ride
+![Book](./assests/img_1.png)
+![Book](./assests/img_3.png)
+
+### Track Ride
+![Track](./assests/img_4.png)
+![Track](./assests/img_5.png)
+
+### Make Payment
+![Payment](./assests/img_6.png)
+![Payment](./assests/img_7.png)
+![Payment](./assests/img_8.png)
+
+
+## Frontend Preview
+
+The React frontend includes:
+
+| Page | Description |
+|---|---|
+| **Home** | Landing page with project overview |
+| **Book a Ride** | Form to enter pickup/drop, see estimated fare |
+| **Track Ride** | Live ride status tracker with polling |
+| **History** | All past rides for a user |
+
+**Key Components:**
+- `MapView.jsx` — Interactive map showing pickup, drop, and driver location
+- `RideBookingForm.jsx` — Ride request form with fare preview
+- `RideStatusTracker.jsx` — Live status updates (REQUESTED → DRIVER\_ASSIGNED → IN\_PROGRESS → COMPLETED)
+- `DriverSimulator.jsx` — Dev tool to register fake drivers directly from the UI
+- `StatusBadge.jsx` — Colour-coded ride status indicator
+- `useRidePolling.js` — Custom hook that polls ride status every 3 seconds
+
+---
+
+## Architecture
+
+```
+┌──────────────────────────────────────────────────────────────────┐
+│                         DISPATCH                                 │
+│                                                                  │
+│   ┌─────────────────────────────────┐                            │
+│   │        React Frontend           │                            │ 
+│   │  Book Ride · Track · History    │                            │
+│   └──────────┬──────────────────────┘                            │
+│              │ HTTP (REST API calls)                             │
+│    ┌─────────▼──────────┐   ┌──────────────────────────────┐     │
+│    │   Ride-Service      │   │      Location-Service        │    │
+│    │   (port 8082)       │   │        (port 8081)           │    │
+│    │                     │   │                              │    │
+│    │  Fare Calculation   │   │  GEOADD / GEOSEARCH / GEOPOS │    │
+│    │  Ride Lifecycle     │   └──────────────┬───────────────┘    │
+│    │  Kafka Producer     │                  │                    │ 
+│    └──────┬──────────────┘               Redis                   │ 
+│           │  ride.requested           Geo Index                  │
+│           ▼                              ▲                       │
+│        Kafka  ──────────────────────────►│                       │
+│           │                    ┌─────────┴──────────┐            │
+│           │  driver.found      │  Matching-Service  │            │ 
+│           ◄────────────────────│    (port 8083)     │            │
+│           │                    │                    │            │
+│           │                    │  Score & Rank      │            │
+│    ┌──────▼──────────┐         │  Driver Selection  │            │
+│    │     MySQL       │         └────────────────────┘            │
+│    │  (rides table)  │                                           │
+│    └─────────────────┘                                           │
+└──────────────────────────────────────────────────────────────────┘
+```
+
+---
+
+##  Services & Pages
+
+### Backend Services
+
+| Service | Port | Responsibility |
+|---|---|---|
+| **Location-Service** | `8081` | Stores and queries driver GPS via Redis geospatial index |
+| **Ride-Service** | `8082` | Manages ride lifecycle, fare calculation, Kafka events |
+| **Matching-Service** | `8083` | Finds, scores, and assigns the best nearby driver |
+
+### Frontend Pages
+
+| Page | Route | Description |
+|---|---|---|
+| **Home** | `/` | Landing page |
+| **Book Ride** | `/book` | Book a new ride |
+| **Track Ride** | `/track/:rideId` | Live ride status tracking |
+| **History** | `/history` | User's past rides |
+
+---
+
+##  Tech Stack
+
+### Frontend
+| Technology | Purpose |
+|---|---|
+| React 18 | UI framework |
+| Vite | Build tool and dev server |
+| React Router | Client-side routing |
+| Axios | HTTP client for API calls |
+| Custom Hooks | `useRidePolling` for live status |
+
+### Backend
+| Technology | Purpose |
+|---|---|
+| Java 17 | Language |
+| Spring Boot 3.2 | Framework |
+| Redis 7.2 | Geospatial driver location index |
+| Apache Kafka | Async event streaming between services |
+| MySQL 8.0 | Persistent ride storage |
+| Spring Data JPA | ORM for MySQL |
+| Docker Compose | Local infrastructure |
+
+---
+
+
+## Getting Started
+
+### Step 1 — Clone the Repository
+
+```bash
+git clone https://github.com/sarthak-jain03/Dispatch.git
+cd Dispatch
+```
+
+### Step 2 — Start Infrastructure
+
+Start Redis, Kafka, Zookeeper, and MySQL with one command:
+
+```bash
+docker compose up -d
+```
+
+Verify containers are running:
+
+```bash
+docker compose ps
+```
+
+All five should show `running`:
+```
+NAME         STATUS
+zookeeper    running
+kafka        running
+redis        running
+mysql        running
+kafka-ui     running
+```
+
+---
+
+### Step 3 — Start Backend Services
+
+Open **three separate terminals:**
+
+**Terminal 1 — Location Service**
+```bash
+cd location-service
+
+# Mac / Linux
+./mvnw spring-boot:run
+
+# Windows
+mvnw.cmd spring-boot:run
+```
+
+**Terminal 2 — Ride Service**
+```bash
+cd ride-service
+./mvnw spring-boot:run      # or mvnw.cmd on Windows
+```
+
+**Terminal 3 — Matching Service**
+```bash
+cd matching-service
+./mvnw spring-boot:run      # or mvnw.cmd on Windows
+```
+
+Expected output in each terminal:
+```
+✅ Location Service  started on port 8081
+✅ Ride Service      started on port 8082
+✅ Matching Service  started on port 8083
+```
+
+---
+
+### Step 4 — Start the Frontend
+
+Open a **fourth terminal:**
+
+```bash
+cd frontend
+npm install
+npm run dev
+```
+
+Visit **http://localhost:5173** in your browser.
+
+---
+
+##  Testing the Flow
+
+1. Open **http://localhost:5173**
+2. Go to **Book a Ride** → use the Driver Simulator to add drivers
+3. Fill in pickup and drop location → Submit
+4. You'll be redirected to **Track Ride** — watch the status update live
+5. Visit **History** to see completed rides
+
+
+---
+
+## API Reference
+
+### Location Service — `http://localhost:8081`
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/location/update` | Driver sends current GPS location |
+| `GET` | `/location/nearby?lat=&lng=&radius=&limit=` | Find drivers within radius |
+| `GET` | `/location/driver/{driverId}` | Get a specific driver's position |
+| `DELETE` | `/location/driver/{driverId}` | Remove driver from available pool |
+
+### Ride Service — `http://localhost:8082`
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `POST` | `/ride/request` | User books a ride |
+| `GET` | `/ride/{rideId}` | Get ride details and status |
+| `GET` | `/ride/user/{userId}` | Get all rides for a user |
+| `PUT` | `/ride/{rideId}/arrived` | Driver arrived at pickup |
+| `PUT` | `/ride/{rideId}/start` | Ride started |
+| `PUT` | `/ride/{rideId}/complete` | Ride completed |
+| `PUT` | `/ride/{rideId}/cancel` | Cancel the ride |
+| `GET` | `/ride/health` | Health check |
+| `POST` | `/payment/create-order` | Create Razorpay order for completed ride |
+| `POST` | `/payment/verify` | Verify Razorpay payment signature (HMAC-SHA256) |
+| `GET` | `/payment/{rideId}/status` | Get current payment status of a ride |
+
+### Matching Service — `http://localhost:8083`
+
+| Method | Endpoint | Description |
+|---|---|---|
+| `GET` | `/matching/health` | Health check |
+| `GET` | `/matching/config` | View algorithm configuration |
+
+---
+
+## Distributed Saga & Locking Architecture
+
+### 1. Redis Distributed Locking
+To prevent race conditions where multiple drivers might lock or accept the same ride, a distributed lock is acquired on the `rideId` in Redis during assignment:
+* **Key:** `lock:ride:{rideId}`
+* Ensures exclusive transactional assignment for matching.
+
+### 2. Saga Orchestrator & Compensating Transactions
+Distributed actions are coordinated using a **Local Saga Orchestrator** pattern in the `ride-service`. Each step has a corresponding compensation event if a subsequent process fails:
+* **Ride Request & Match Initiation** (`MATCHING_REQUESTED`) 
+  * *Compensation:* Marks ride as `MATCHING_FAILED`.
+* **Driver Selection & Lock** (`DRIVER_ASSIGNED`)
+  * *Compensation:* Releases Redis lock, cancels the ride, and makes the driver available.
+* **Razorpay Order Creation** (`PAYMENT_ORDER_CREATED`)
+  * *Compensation:* Marks the ride status as `PAYMENT_FAILED`.
+* **Signature Verification** (`PAYMENT_VERIFIED`)
+  * *Compensation:* Triggers an automatic Razorpay Refund if payment was captured but verification failed.
+
+---
+
+##  Kafka Topics
+
+| Topic | Producer | Consumer | When |
+|---|---|---|---|
+| `ride.requested` | Ride-Service | Matching-Service | User books a ride |
+| `driver.found` | Matching-Service | Ride-Service | Driver is assigned |
+| `ride.matching.failed` | Matching-Service | Ride-Service | No nearby driver matches the request |
+
+---
+
+##  Ride Status Lifecycle
+
+```
+REQUESTED ──► DRIVER_ASSIGNED ──► DRIVER_ARRIVED ──► IN_PROGRESS ──► COMPLETED ──► PAYMENT_PENDING ──► PAYMENT_COMPLETED
+    │                                                                                     │
+    └─────────────────────────────────────────────────────────────────────────────► CANCELLED / PAYMENT_FAILED
+```
+
+The React frontend's `useRidePolling` hook polls `GET /ride/{rideId}` every 3 seconds and updates the UI automatically as the status changes.
+
+---
+
+
+##  Author
+
+**Sarthak Jain**\
+Email: sarthakjain4452@gmail.com\
+[GitHub](https://github.com/sarthak-jain03) \
+[LinkedIn](https://www.linkedin.com/in/sarthak-jain-3a2b38276/)
+
+---
+
+  border: 1px solid #dce2ed;
+  color: #182c43;
+}
+button {
+  cursor: pointer;
+  font-weight: 650;
+  background: #1944bd;
+  border: none;
+  color: white;
+}
+button:hover {
+  filter: brightness(0.93);
+}
+button:disabled {
+  opacity: 0.55;
+}
+.dark {
+  background: #132536;
+}
+.light {
+  background: #e8edf4;
+  color: #142c46;
+  font-size: 14px;
+}
+.link {
+  background: none;
+  font-size: 14px;
+  color: #1944bd;
+  padding: 6px 0;
+  text-align: left;
+}
+.fields {
+  position: relative;
+}
+.fields button {
+  position: absolute;
+  top: 55px;
+  right: 25px;
+  border-radius: 50%;
+  width: 38px;
+  height: 38px;
+  padding: 0;
+  background: #142c46;
+  border: 3px solid white;
+}
+.check {
+  background: #f4f7fc;
+  padding: 14px;
+  border-radius: 12px;
+}
+.summary {
+  padding: 14px 0;
+}
+.trip {
+  background: #eef3fb;
+  border-radius: 15px;
+  padding: 18px;
+}
+.steps {
+  gap: 5px;
+  margin: 20px 0;
+}
+.steps div {
+  flex: 1;
+  height: 6px;
+  border-radius: 4px;
+  background: #e5eaf3;
+}
+.steps .filled {
+  background: #1944bd;
+}
+hr {
+  border: 0;
+  border-top: 1px solid #ddd;
+  margin: 25px 0;
+}
+[role='alert'] {
+  color: #a31c13;
+}
+aside {
+  margin-top: 22px;
+}
+aside div {
+  border-top: 1px solid #eee;
+  padding: 15px 0;
+}
+aside p {
+  margin: 5px 0;
+}
+@media (max-width: 820px) {
+  main {
+    grid-template-columns: 1fr;
+  }
+  header span {
+    display: none;
+  }
+  header {
+    justify-content: space-between;
+    margin-bottom: 12px;
+  }
+  section,
+  aside {
+    padding: 20px;
+  }
+  .map,
+  .board article > svg {
+    min-height: 310px;
+  }
+  nav {
+    gap: 6px;
+    font-size: 13px;
+  }
+  nav button {
+    padding: 10px;
+  }
+  header button {
+    max-width: 48%;
+    overflow-wrap: anywhere;
+  }
+}
+
+.receipt {
+  border-block: 1px solid #dae1ec;
+  padding: 10px 0;
+  margin: 12px 0;
+}
+.receipt div {
+  display: flex;
+  justify-content: space-between;
+  font-size: 14px;
+  padding: 5px 0;
+  font-variant-numeric: tabular-nums;
+}
+.receipt p {
+  color: #974b0b;
+}
+:root {
+  --ink: #102e32;
+  --sea: #096759;
+  --lime: #c0f17e;
+  --line: #d6e1df;
+  --paper: #fff;
+}
+body {
+  background: #eff4f2;
+  color: var(--ink);
+  font-family: 'Segoe UI', system-ui, sans-serif;
+  max-width: 1570px;
+  padding-inline: 4vw;
+}
+header {
+  border: 0;
+  margin: 0;
+  padding: 22px 0 26px;
+  gap: 22px;
+}
+header strong {
+  font-size: 28px;
+  letter-spacing: -1.4px;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+header i {
+  background: var(--ink);
+  color: var(--lime);
+  border-radius: 50%;
+  height: 43px;
+  width: 43px;
+}
+header span {
+  font:
+    600 14px 'Segoe UI',
+    sans-serif;
+  text-transform: none;
+  letter-spacing: 0;
+  color: var(--sea);
+  background: #dfebe6;
+  border-radius: 30px;
+  padding: 9px 16px;
+}
+header a {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  text-decoration: none;
+}
+header a:hover {
+  text-decoration: underline;
+}
+header .light {
+  margin: 0;
+  background: white;
+  border: 1px solid var(--line);
+}
+main {
+  grid-template-columns: minmax(340px, 390px) minmax(0, 1fr);
+  align-items: start;
+  gap: 22px;
+}
+section,
+article,
+aside {
+  box-shadow: 0 6px 22px #0b302808;
+  border: 1px solid var(--line);
+  border-radius: 24px;
+}
+.booking {
+  padding: 26px 28px;
+}
+small {
+  color: var(--sea);
+  letter-spacing: 1.5px;
+}
+h1 {
+  margin: 8px 0 14px;
+  line-height: 1.1;
+  font-weight: 700;
+}
+.booking > p {
+  margin: 8px 0 16px;
+}
+.booking > p:empty {
+  display: none;
+}
+button {
+  background: var(--sea);
+  border-radius: 14px;
+  padding: 15px;
+  transition: filter 0.15s;
+}
+button:hover {
+  filter: brightness(0.92);
+}
+button:focus-visible,
+a:focus-visible,
+select:focus-visible,
+input:focus-visible {
+  outline: 3px solid #d59a2e;
+  outline-offset: 3px;
+}
+.dark,
+.fields button,
+nav button[aria-pressed='true'] {
+  background: var(--ink);
+}
+.light,
+.mapbar button,
+.trip,
+.check {
+  background: #eaf3ef;
+  color: var(--ink);
+}
+.link {
+  color: var(--sea);
+}
+.booking > button:not(.light, .link),
+.trip > button:not(.light) {
+  background: var(--lime);
+  color: var(--ink);
+  font-size: 17px;
+}
+input:not([type='checkbox']),
+select {
+  background: #f5f8f7;
+  border-color: var(--line);
+  font-size: 15px;
+  padding: 13px;
+}
+input[type='checkbox'] {
+  accent-color: var(--sea);
+}
+.fields {
+  background: #f3f7f5;
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 0 14px;
+}
+.fields label {
+  margin: 0;
+  padding: 10px 0 8px 25px;
+  position: relative;
+  font-size: 12px;
+}
+.fields label:first-child {
+  border-bottom: 1px solid var(--line);
+}
+.fields label:before {
+  content: '';
+  background: var(--ink);
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  position: absolute;
+  left: 1px;
+  top: 18px;
+}
+.fields label:last-child:before {
+  background: var(--sea);
+  border-radius: 2px;
+}
+.fields select {
+  margin: 0;
+  padding: 3px 0;
+  border: none;
+  background: transparent;
+  font-size: 16px;
+  color: var(--ink);
+  width: 85%;
+}
+.fields button {
+  top: 50%;
+  transform: translateY(-50%);
+  right: 9px;
+  margin: 0;
+  z-index: 1;
+}
+.steps .filled {
+  background: var(--sea);
+}
+.board {
+  position: sticky;
+  top: 14px;
+  min-height: 540px;
+  height: clamp(540px, calc(100vh - 128px), 850px);
+}
+.board article {
+  min-height: 0;
+}
+.board .map {
+  min-height: 0;
+}
+.mapbar {
+  padding: 12px 20px;
+}
+.mapbar b {
+  font-size: 18px;
+}
+nav {
+  padding: 5px 6px 5px 20px;
+  border-radius: 18px;
+  background: white;
+  border: 1px solid var(--line);
+  margin-bottom: 12px;
+  gap: 6px;
+  font-weight: 600;
+}
+nav button:first-of-type {
+  margin-left: auto;
+}
+footer {
+  font-size: 13px;
+  color: #45645e;
+}
+aside div {
+  gap: 18px;
+}
+aside div > span:last-child {
+  text-align: right;
+}
+.metrics,
+.charts {
+  display: grid;
+  gap: 16px;
+  margin: 22px 0;
+}
+.metrics {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+.metrics section:first-child {
+  background: var(--ink);
+  color: white;
+}
+.metrics section:first-child small {
+  color: var(--lime);
+}
+.metrics section:first-child p {
+  color: #dbe7e4;
+}
+.metrics h2 {
+  font-size: clamp(24px, 3vw, 38px);
+  overflow-wrap: anywhere;
+  letter-spacing: -1px;
+}
+.metrics p {
+  margin: 0;
+}
+.charts {
+  grid-template-columns: 1.5fr 1fr;
+}
+.stop {
+  display: flex;
+  justify-content: space-between;
+  border-top: 1px solid var(--line);
+  padding: 14px 0;
+}
+.bars {
+  height: 200px;
+  display: flex;
+  align-items: flex-end;
+  gap: 2%;
+  justify-content: space-between;
+}
+.bars > div {
+  width: 12%;
+  text-align: center;
+  font-size: 13px;
+}
+.bars > div > div {
+  margin: 8px auto;
+  background: var(--sea);
+  border-radius: 7px 7px 0 0;
+  width: 75%;
+}
+.bars > div:last-child > div {
+  background: #84c04c;
+}
+@media (max-width: 950px) {
+  .metrics {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .charts {
+    grid-template-columns: 1fr;
+  }
+  nav {
+    padding-left: 10px;
+    font-size: 12px;
+  }
+  nav button {
+    padding: 10px;
+  }
+}
+@media (max-width: 820px) {
+  main {
+    grid-template-columns: 1fr;
+  }
+  .board {
+    position: static;
+    height: 480px;
+    min-height: 0;
+  }
+  header {
+    gap: 10px;
+    flex-wrap: wrap;
+    padding: 15px 0;
+  }
+  header strong {
+    font-size: 22px;
+  }
+  header i {
+    width: 34px;
+    height: 34px;
+  }
+  .booking,
+  .metrics section,
+  .charts section {
+    padding: 18px;
+  }
+  header a {
+    margin-left: auto;
+  }
+  .board article > svg {
+    min-height: 0;
+  }
+  header .light {
+    max-width: 100%;
+  }
+  .bars > div {
+    font-size: 11px;
+  }
+}
+@media (max-width: 440px) {
+  .metrics {
+    gap: 8px;
+  }
+  .metrics section {
+    padding: 12px;
+  }
+  .metrics small {
+    font-size: 10px;
+  }
+  nav {
+    flex-wrap: wrap;
+  }
+  .board {
+    height: 440px;
+  }
+  aside div {
+    flex-wrap: wrap;
+  }
+}
+header .theme-toggle {
+  display:inline-flex; align-items:center; justify-content:center; gap:7px;
+  width:auto; margin:0; padding:10px 14px; border-radius:32px;
+  color:#16463c; background:#fff; border:1px solid #c9dad6; font-size:14px;
+}
+html[data-theme=dark] { color-scheme:dark; --ink:#edf6f4; --sea:#8ee5cd; --line:#324849; --paper:#172729; background:#0d181b }
+[data-theme=dark] body { background:#0d181b; color:var(--ink) }
+[data-theme=dark] :is(section,article,aside,nav) {background:#172729;border-color:var(--line);color:var(--ink)}
+[data-theme=dark] :is(p,label,footer) {color:#b3c9c8}
+[data-theme=dark] :is(header span, .light, .theme-toggle, .mapbar button, .check,.trip,.fields,nav button) {background:#243c3d;color:#e0f4ec;border-color:var(--line)}
+[data-theme=dark] :is(.fields select,select,input:not([type=checkbox])) {background:#102022;color:#f3faf7;border-color:#415956}
+[data-theme=dark] .fields select {background:transparent}
+[data-theme=dark] input::placeholder {color:#a8bdbb}
+[data-theme=dark] :is(.dark,.fields button,nav button[aria-pressed=true],header i,.metrics section:first-child) {background:#206157;color:#f6fffd;border-color:#173435}
+[data-theme=dark] .fields label:first-child:before {background:#d4fa87}
+[data-theme=dark] .fields label:last-child:before {background:#62c9ff}
+[data-theme=dark] button:not(.light,.link,.theme-toggle,.dark,.mapbar button,nav button,.fields button) {color:#0e251d}
+[data-theme=dark] .booking>button:not(.light,.link),[data-theme=dark] .trip>button:not(.light) {color:#0f271a}
+[data-theme=dark] :is(.receipt,hr,aside div,.stop) {border-color:var(--line)}
+[data-theme=dark] .receipt p {color:#ffd498}
+[data-theme=dark] [role=alert] {color:#ffaba1}
+[data-theme=dark] .steps div {background:#365050}
+[data-theme=dark] .steps .filled {background:#92e8b1}
+[data-theme=dark] .board article > svg,[data-theme=dark] .map {background:#18282b}
+[data-theme=dark] #blocks rect {fill:#1d3337;stroke:#30464a}
+[data-theme=dark] .board article > svg > path[fill=none] {stroke:#415859}
+[data-theme=dark] .board article > svg > path[fill="#a7dce9"] {fill:#173f57}
+[data-theme=dark] .board article > svg text {fill:#f0f8f6;stroke:#132428}
+[data-theme=dark] .board article > svg line {stroke:#83f1c2}
+[data-theme=dark] .leaflet-tile-pane {filter:invert(1) hue-rotate(165deg) brightness(.91) saturate(.62)}
+[data-theme=dark] .leaflet-overlay-pane path[stroke="#106b63"] {stroke:#8cffe0}
+[data-theme=dark] .leaflet-control-zoom a {background:#1c373b;color:#fff}
+@media(max-width:600px){header .theme-toggle{padding:9px;font-size:12px}header a{font-size:12px}}
+#tools{display:flex;align-items:center;gap:18px;padding:12px;flex-wrap:wrap}#tools select,#tools button{width:auto;margin:0}#tools button{background:#18675b;color:white}</style></head><body><div id="tools"><b>Dispatch · Static sample screens</b><select id="scene" aria-label="Preview screen"><option>Home</option><option>Book</option><option>Track</option><option>Payment</option><option>Driver</option><option>Admin</option></select><button id="switcher">Toggle theme</button></div><div id="page" inert></div><template id="Home"><header><strong><i>↗</i> Dispatch</strong><span>Bhopal, MP</span><button type="button" class="theme-toggle" aria-label="Dark mode" aria-pressed="false" title="Use dark mode"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"></path></svg>Dark</button><a href="/docs" target="_blank" rel="noopener">API docs ↗</a></header><main><section class="booking"><small>City rides</small><h1>Where to?</h1><p>Pick two stops on the map to preview a trip through Bhopal.</p><button>Ride as a guest　→</button><hr/><h2>Sign in to ride or drive</h2><form><input placeholder="Full name or username" aria-label="Full name or username" autoComplete="username" maxLength="48" required="" name="name"/><input placeholder="Password · 8+ characters" aria-label="Password" type="password" required="" name="password"/><button class="dark">Sign in</button></form><button class="link">Create an account</button></section><div class="board"><nav>Choose on map<button aria-pressed="true">Pickup</button><button aria-pressed="false">Destination</button></nav><article><div class="mapbar"><b>Bhopal</b></div><svg viewBox="0 0 600 480" aria-label="Bhopal stop diagram"><defs><pattern id="blocks" width="55" height="34" patternUnits="userSpaceOnUse" patternTransform="rotate(-27)"><rect width="55" height="34" fill="#e9e9df" stroke="#fff" stroke-width="4"></rect></pattern></defs><rect width="600" height="480" fill="url(#blocks)"></rect><path fill="#a7dce9" d="M0 0H235Q220 105 135 139T0 270Z"></path><text x="44" y="91">Upper Lake</text><path d="M0 370L240 264L310 72L600 20M190 480L436 372L540 172L600 162M0 300L109 193L240 264L400 295L540 172" stroke="white" stroke-width="14" fill="none"></path><line x1="240" y1="264" x2="444" y2="379.2" stroke="#106b63" stroke-width="5" stroke-dasharray="8 6"></line><g role="button" tabindex="0" transform="translate(108 192)"><circle r="11" stroke="white" stroke-width="3" fill="#263649"></circle><text y="-18" text-anchor="middle">Boat Club</text></g><g role="button" tabindex="0" transform="translate(54 307.2)"><circle r="11" stroke="white" stroke-width="3" fill="#263649"></circle><text y="-18" text-anchor="middle">Van Vihar</text></g><g role="button" tabindex="0" transform="translate(240 264)"><circle r="11" stroke="white" stroke-width="3" fill="#172b40"></circle><text y="-18" text-anchor="middle">New Market</text></g><g role="button" tabindex="0" transform="translate(402 297.59999999999997)"><circle r="11" stroke="white" stroke-width="3" fill="#263649"></circle><text y="27" text-anchor="middle">MP Nagar</text></g><g role="button" tabindex="0" transform="translate(444 379.2)"><circle r="11" stroke="white" stroke-width="3" fill="#106b63"></circle><text y="-18" text-anchor="middle">Rani Kamlapati</text></g><g role="button" tabindex="0" transform="translate(306 72)"><circle r="11" stroke="white" stroke-width="3" fill="#263649"></circle><text y="-18" text-anchor="middle">Bhopal Junction</text></g><g role="button" tabindex="0" transform="translate(372 249.6)"><circle r="11" stroke="white" stroke-width="3" fill="#263649"></circle><text y="-18" text-anchor="middle">DB City Mall</text></g><g role="button" tabindex="0" transform="translate(540 172.79999999999998)"><circle r="11" stroke="white" stroke-width="3" fill="#263649"></circle><text y="-18" text-anchor="middle">BHEL</text></g></svg><footer>Offline diagram</footer></article></div></main></template><template id="Book"><header><strong><i>↗</i> Dispatch</strong><span>Bhopal, MP</span><button type="button" class="theme-toggle" aria-label="Dark mode" aria-pressed="false" title="Use dark mode"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"></path></svg>Dark</button><a href="/docs" target="_blank" rel="noopener">API docs ↗</a><button class="light">Sign out · Guest 7</button></header><main><section class="booking"><small>Rider dashboard</small><h1>Plan your ride</h1><div class="fields"><label>Pickup<select><option value="0">Boat Club</option><option value="1">Van Vihar</option><option value="2" selected="">New Market</option><option value="3">MP Nagar</option><option value="4">Rani Kamlapati</option><option value="5">Bhopal Junction</option><option value="6">DB City Mall</option><option value="7">BHEL</option></select></label><button aria-label="Swap stops">⇅</button><label>Destination<select><option value="0">Boat Club</option><option value="1">Van Vihar</option><option value="2">New Market</option><option value="3">MP Nagar</option><option value="4" selected="">Rani Kamlapati</option><option value="5">Bhopal Junction</option><option value="6">DB City Mall</option><option value="7">BHEL</option></select></label></div><button class="link">◎ Find my nearest stop</button><p aria-live="polite"></p><label class="check"><input type="checkbox" checked=""/> Simulated driver</label><label>Payment method<select><option value="cash" selected="">Cash · simulated</option><option value="online">Online · simulated</option></select></label><p>Demo trip · No real charges</p><div class="receipt" aria-live="polite"><div><b>5.10 km by road</b><b>Cash demo</b></div><div>Base fare<span>₹45</span></div><div>Distance · ₹16/km<span>₹82</span></div><div>Standard demand · 1×<span>+₹0</span></div></div><button>Book for ₹127　→</button><p>Quotes refresh every minute. Your fare is fixed once booked.</p></section><div class="board"><nav>Choose on map<button aria-pressed="true">Pickup</button><button aria-pressed="false">Destination</button></nav><article><div class="mapbar"><b>Bhopal</b></div><svg viewBox="0 0 600 480" aria-label="Bhopal stop diagram"><defs><pattern id="blocks" width="55" height="34" patternUnits="userSpaceOnUse" patternTransform="rotate(-27)"><rect width="55" height="34" fill="#e9e9df" stroke="#fff" stroke-width="4"></rect></pattern></defs><rect width="600" height="480" fill="url(#blocks)"></rect><path fill="#a7dce9" d="M0 0H235Q220 105 135 139T0 270Z"></path><text x="44" y="91">Upper Lake</text><path d="M0 370L240 264L310 72L600 20M190 480L436 372L540 172L600 162M0 300L109 193L240 264L400 295L540 172" stroke="white" stroke-width="14" fill="none"></path><line x1="240" y1="264" x2="444" y2="379.2" stroke="#106b63" stroke-width="5" stroke-dasharray="8 6"></line><g role="button" tabindex="0" transform="translate(108 192)"><circle r="11" stroke="white" stroke-width="3" fill="#263649"></circle><text y="-18" text-anchor="middle">Boat Club</text></g><g role="button" tabindex="0" transform="translate(54 307.2)"><circle r="11" stroke="white" stroke-width="3" fill="#dd8700"></circle><text y="-18" text-anchor="middle">Van Vihar</text></g><g role="button" tabindex="0" transform="translate(240 264)"><circle r="11" stroke="white" stroke-width="3" fill="#172b40"></circle><text y="-18" text-anchor="middle">New Market</text></g><g role="button" tabindex="0" transform="translate(402 297.59999999999997)"><circle r="11" stroke="white" stroke-width="3" fill="#dd8700"></circle><text y="27" text-anchor="middle">MP Nagar</text></g><g role="button" tabindex="0" transform="translate(444 379.2)"><circle r="11" stroke="white" stroke-width="3" fill="#106b63"></circle><text y="-18" text-anchor="middle">Rani Kamlapati</text></g><g role="button" tabindex="0" transform="translate(306 72)"><circle r="11" stroke="white" stroke-width="3" fill="#dd8700"></circle><text y="-18" text-anchor="middle">Bhopal Junction</text></g><g role="button" tabindex="0" transform="translate(372 249.6)"><circle r="11" stroke="white" stroke-width="3" fill="#263649"></circle><text y="-18" text-anchor="middle">DB City Mall</text></g><g role="button" tabindex="0" transform="translate(540 172.79999999999998)"><circle r="11" stroke="white" stroke-width="3" fill="#263649"></circle><text y="-18" text-anchor="middle">BHEL</text></g></svg><footer>Offline diagram</footer></article></div></main><aside><h2>Rides and payments</h2><p>Completed and cancelled trips will appear here.</p></aside></template><template id="Track"><header><strong><i>↗</i> Dispatch</strong><span>Bhopal, MP</span><button type="button" class="theme-toggle" aria-label="Dark mode" aria-pressed="false" title="Use dark mode"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"></path></svg>Dark</button><a href="/docs" target="_blank" rel="noopener">API docs ↗</a><button class="light">Sign out · Guest 7</button></header><main><section class="booking"><small>Rider dashboard</small><h1 aria-live="polite">On the way</h1><div class="steps"><div class="filled"></div><div class="filled"></div><div class="filled"></div><div class="filled"></div><div class="filled"></div></div><div class="trip"><small>Pickup</small><h2>New Market</h2><small>Destination</small><h2>Rani Kamlapati</h2></div><p>Driver · Neha</p><h2>₹127 · Online demo</h2></section><div class="board"><article><div class="mapbar"><b>Bhopal</b></div><svg viewBox="0 0 600 480" aria-label="Bhopal stop diagram"><defs><pattern id="blocks" width="55" height="34" patternUnits="userSpaceOnUse" patternTransform="rotate(-27)"><rect width="55" height="34" fill="#e9e9df" stroke="#fff" stroke-width="4"></rect></pattern></defs><rect width="600" height="480" fill="url(#blocks)"></rect><path fill="#a7dce9" d="M0 0H235Q220 105 135 139T0 270Z"></path><text x="44" y="91">Upper Lake</text><path d="M0 370L240 264L310 72L600 20M190 480L436 372L540 172L600 162M0 300L109 193L240 264L400 295L540 172" stroke="white" stroke-width="14" fill="none"></path><line x1="240" y1="264" x2="444" y2="379.2" stroke="#106b63" stroke-width="5" stroke-dasharray="8 6"></line><g role="button" tabindex="-1" transform="translate(108 192)"><circle r="11" stroke="white" stroke-width="3" fill="#263649"></circle><text y="-18" text-anchor="middle">Boat Club</text></g><g role="button" tabindex="-1" transform="translate(54 307.2)"><circle r="11" stroke="white" stroke-width="3" fill="#dd8700"></circle><text y="-18" text-anchor="middle">Van Vihar</text></g><g role="button" tabindex="-1" transform="translate(240 264)"><circle r="11" stroke="white" stroke-width="3" fill="#172b40"></circle><text y="-18" text-anchor="middle">New Market</text></g><g role="button" tabindex="-1" transform="translate(402 297.59999999999997)"><circle r="11" stroke="white" stroke-width="3" fill="#dd8700"></circle><text y="27" text-anchor="middle">MP Nagar</text></g><g role="button" tabindex="-1" transform="translate(444 379.2)"><circle r="11" stroke="white" stroke-width="3" fill="#106b63"></circle><text y="-18" text-anchor="middle">Rani Kamlapati</text></g><g role="button" tabindex="-1" transform="translate(306 72)"><circle r="11" stroke="white" stroke-width="3" fill="#dd8700"></circle><text y="-18" text-anchor="middle">Bhopal Junction</text></g><g role="button" tabindex="-1" transform="translate(372 249.6)"><circle r="11" stroke="white" stroke-width="3" fill="#263649"></circle><text y="-18" text-anchor="middle">DB City Mall</text></g><g role="button" tabindex="-1" transform="translate(540 172.79999999999998)"><circle r="11" stroke="white" stroke-width="3" fill="#263649"></circle><text y="-18" text-anchor="middle">BHEL</text></g><circle cx="330.6666666666667" cy="315.2" r="11" stroke="#142636" stroke-width="4" fill="#ffd24a"></circle></svg><footer>Offline diagram · Simulated car</footer></article></div></main><aside><h2>Rides and payments</h2><p>Completed and cancelled trips will appear here.</p></aside></template><template id="Payment"><header><strong><i>↗</i> Dispatch</strong><span>Bhopal, MP</span><button type="button" class="theme-toggle" aria-label="Dark mode" aria-pressed="false" title="Use dark mode"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"></path></svg>Dark</button><a href="/docs" target="_blank" rel="noopener">API docs ↗</a><button class="light">Sign out · Guest 7</button></header><main><section class="booking"><small>Rider dashboard</small><div class="trip"><small>Simulated checkout · #12</small><h1>₹127</h1><b>New Market → Rani Kamlapati</b><p>No money will move. Choose an outcome to test checkout.</p><button>Simulate payment · ₹127</button><button class="light">Simulate failure</button></div></section><div class="board"><article><div class="mapbar"><b>Bhopal</b></div><svg viewBox="0 0 600 480" aria-label="Bhopal stop diagram"><defs><pattern id="blocks" width="55" height="34" patternUnits="userSpaceOnUse" patternTransform="rotate(-27)"><rect width="55" height="34" fill="#e9e9df" stroke="#fff" stroke-width="4"></rect></pattern></defs><rect width="600" height="480" fill="url(#blocks)"></rect><path fill="#a7dce9" d="M0 0H235Q220 105 135 139T0 270Z"></path><text x="44" y="91">Upper Lake</text><path d="M0 370L240 264L310 72L600 20M190 480L436 372L540 172L600 162M0 300L109 193L240 264L400 295L540 172" stroke="white" stroke-width="14" fill="none"></path><line x1="240" y1="264" x2="444" y2="379.2" stroke="#106b63" stroke-width="5" stroke-dasharray="8 6"></line><g role="button" tabindex="-1" transform="translate(108 192)"><circle r="11" stroke="white" stroke-width="3" fill="#263649"></circle><text y="-18" text-anchor="middle">Boat Club</text></g><g role="button" tabindex="-1" transform="translate(54 307.2)"><circle r="11" stroke="white" stroke-width="3" fill="#dd8700"></circle><text y="-18" text-anchor="middle">Van Vihar</text></g><g role="button" tabindex="-1" transform="translate(240 264)"><circle r="11" stroke="white" stroke-width="3" fill="#172b40"></circle><text y="-18" text-anchor="middle">New Market</text></g><g role="button" tabindex="-1" transform="translate(402 297.59999999999997)"><circle r="11" stroke="white" stroke-width="3" fill="#dd8700"></circle><text y="27" text-anchor="middle">MP Nagar</text></g><g role="button" tabindex="-1" transform="translate(444 379.2)"><circle r="11" stroke="white" stroke-width="3" fill="#106b63"></circle><text y="-18" text-anchor="middle">Rani Kamlapati</text></g><g role="button" tabindex="-1" transform="translate(306 72)"><circle r="11" stroke="white" stroke-width="3" fill="#dd8700"></circle><text y="-18" text-anchor="middle">Bhopal Junction</text></g><g role="button" tabindex="-1" transform="translate(372 249.6)"><circle r="11" stroke="white" stroke-width="3" fill="#263649"></circle><text y="-18" text-anchor="middle">DB City Mall</text></g><g role="button" tabindex="-1" transform="translate(540 172.79999999999998)"><circle r="11" stroke="white" stroke-width="3" fill="#263649"></circle><text y="-18" text-anchor="middle">BHEL</text></g></svg><footer>Offline diagram</footer></article></div></main><aside><h2>Rides and payments</h2><div><span>#12 · New Market → Rani Kamlapati<p>16/12/2026, 10:25:58 pm · Completed</p></span><span><b>₹127 · Online demo</b><p>Payment pending</p></span></div></aside></template><template id="Driver"><header><strong><i>↗</i> Dispatch</strong><span>Bhopal, MP</span><button type="button" class="theme-toggle" aria-label="Dark mode" aria-pressed="false" title="Use dark mode"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"></path></svg>Dark</button><a href="/docs" target="_blank" rel="noopener">API docs ↗</a><button class="light">Sign out · Neha</button></header><main><section class="booking"><small>Driver dashboard</small><h1>Online</h1><div class="trip"><small>Demo earnings</small><h2>₹0</h2>Current stop · New Market</div><label>Choose your stop<select><option value="0">Boat Club</option><option value="1">Van Vihar</option><option value="2" selected="">New Market</option><option value="3">MP Nagar</option><option value="4">Rani Kamlapati</option><option value="5">Bhopal Junction</option><option value="6">DB City Mall</option><option value="7">BHEL</option></select></label><button class="link">◎ Find my nearest stop</button><p aria-live="polite"></p><button>Update stop</button><button class="light">Go offline</button></section><div class="board"><nav>Tap your stop</nav><article><div class="mapbar"><b>Bhopal</b></div><svg viewBox="0 0 600 480" aria-label="Bhopal stop diagram"><defs><pattern id="blocks" width="55" height="34" patternUnits="userSpaceOnUse" patternTransform="rotate(-27)"><rect width="55" height="34" fill="#e9e9df" stroke="#fff" stroke-width="4"></rect></pattern></defs><rect width="600" height="480" fill="url(#blocks)"></rect><path fill="#a7dce9" d="M0 0H235Q220 105 135 139T0 270Z"></path><text x="44" y="91">Upper Lake</text><path d="M0 370L240 264L310 72L600 20M190 480L436 372L540 172L600 162M0 300L109 193L240 264L400 295L540 172" stroke="white" stroke-width="14" fill="none"></path><g role="button" tabindex="0" transform="translate(108 192)"><circle r="11" stroke="white" stroke-width="3" fill="#263649"></circle><text y="-18" text-anchor="middle">Boat Club</text></g><g role="button" tabindex="0" transform="translate(54 307.2)"><circle r="11" stroke="white" stroke-width="3" fill="#dd8700"></circle><text y="-18" text-anchor="middle">Van Vihar</text></g><g role="button" tabindex="0" transform="translate(240 264)"><circle r="11" stroke="white" stroke-width="3" fill="#172b40"></circle><text y="-18" text-anchor="middle">New Market</text></g><g role="button" tabindex="0" transform="translate(402 297.59999999999997)"><circle r="11" stroke="white" stroke-width="3" fill="#dd8700"></circle><text y="27" text-anchor="middle">MP Nagar</text></g><g role="button" tabindex="0" transform="translate(444 379.2)"><circle r="11" stroke="white" stroke-width="3" fill="#263649"></circle><text y="-18" text-anchor="middle">Rani Kamlapati</text></g><g role="button" tabindex="0" transform="translate(306 72)"><circle r="11" stroke="white" stroke-width="3" fill="#dd8700"></circle><text y="-18" text-anchor="middle">Bhopal Junction</text></g><g role="button" tabindex="0" transform="translate(372 249.6)"><circle r="11" stroke="white" stroke-width="3" fill="#263649"></circle><text y="-18" text-anchor="middle">DB City Mall</text></g><g role="button" tabindex="0" transform="translate(540 172.79999999999998)"><circle r="11" stroke="white" stroke-width="3" fill="#263649"></circle><text y="-18" text-anchor="middle">BHEL</text></g></svg><footer>Offline diagram</footer></article></div></main><aside><h2>Rides and payments</h2><p>Completed and cancelled trips will appear here.</p></aside></template><template id="Admin"><div class="ops"><header><strong><i>↗</i> Dispatch</strong><span>OPERATIONS</span><button type="button" class="theme-toggle" aria-label="Dark mode" aria-pressed="false" title="Use dark mode"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M20.5 14A9 9 0 0 1 10 3.5 9 9 0 1 0 20.5 14Z"></path></svg>Dark</button><button class="light">Exit dashboard</button></header><small>BHOPAL / SIMULATION</small><h1>Operations overview</h1><p>Updated 10:25:58 pm · All trips, including simulations</p><div class="metrics"><section><small>Paid fares</small><h2>₹12,480</h2><p>2 pending payments</p></section><section><small>Active rides</small><h2>5</h2><p>1 awaiting a match</p></section><section><small>Online drivers</small><h2>9 / 14</h2><p>4 simulated online</p></section><section><small>Completed</small><h2>98</h2><p>3 cancelled · undefined total</p></section></div><div class="charts"><section><h2>Bookings · Last 7 days</h2><p>Daily requests, including cancellations · IST</p><div class="bars"><div><b>6</b><div style="height:33px"></div><span>10/12</span></div><div><b>14</b><div style="height:77px"></div><span>11/12</span></div><div><b>9</b><div style="height:49.5px"></div><span>12/12</span></div><div><b>16</b><div style="height:88px"></div><span>13/12</span></div><div><b>24</b><div style="height:132px"></div><span>14/12</span></div><div><b>17</b><div style="height:93.5px"></div><span>15/12</span></div><div><b>20</b><div style="height:110px"></div><span>16/12</span></div></div></section><section><h2>Top pickup stops</h2><p>All-time bookings</p><div class="stop"><b>Boat Club</b><span>32</span></div><div class="stop"><b>Van Vihar</b><span>27</span></div><div class="stop"><b>New Market</b><span>19</span></div><div class="stop"><b>MP Nagar</b><span>14</span></div><p>No rides yet.</p></section></div></div></template><script>const root=document.documentElement;function render(){page.innerHTML=document.getElementById(scene.value).innerHTML;page.querySelector(".theme-toggle").textContent=root.dataset.theme==="dark"?"Light":"Dark"}scene.onchange=render;switcher.onclick=()=>{root.dataset.theme=root.dataset.theme==="dark"?"light":"dark";render()};switcher.click()</script></body></html>
