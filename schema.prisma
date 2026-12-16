@@ -1,0 +1,51 @@
+datasource db {
+  provider = "postgresql"
+  url = env("DISPATCH_DATABASE_URL")
+}
+generator client {
+  provider = "prisma-client-js"
+}
+model User {
+  id Int @id
+  name String @unique
+  role String
+  hash String?
+  bot Int
+  rating Float? @db.Real
+  @@map("users")
+}
+model Location {
+  uid Int @id
+  stop Int
+  online Int
+  @@map("locations")
+}
+model Ride {
+  id Int @id
+  rider Int
+  driver Int?
+  pickup Int
+  destination Int
+  origin Int?
+  fare Int
+  status String
+  demo Int
+  paid Int
+  created BigInt
+  changed BigInt
+  skipped String
+  @@map("rides")
+}
+model TripPrice {
+  rideId Int @id @map("ride_id")
+  details String
+  @@map("trip_prices")
+}
+
+model PaymentAttempt {
+  ref String @id
+  rideId Int @map("ride_id")
+  outcome String
+  createdMs BigInt @map("created_ms")
+  @@map("payment_attempts")
+}
