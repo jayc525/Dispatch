@@ -1,0 +1,277 @@
+process.env.DISPATCH_STACK = '0'
+process.env.DISPATCH_SOCKET = '1'
+process.env.DISPATCH_ENGINE = 'sqlite'
+process.env.DISPATCH_DB = ':memory:'
+const test = require('node:test')
+const assert = require('node:assert/strict')
+const app = require('./server')
+test('guest, matching, permissions, dispatch and completion', async (t) => {
+  await app.ready
+  t.after(() => app.shutdown())
+  const server = app.listen(0, '127.0.0.1')
+  await require('events').once(server, 'listening')
+  app.attach(server)
+  t.after(() => server.close())
+  const base = 'http://127.0.0.1:' + server.address().port
+  const health = await (await fetch(base + '/health')).json()
+  assert.deepEqual(Object.keys(health.services), [
+    'auth',
+    'ride',
+    'location',
+    'payment',
+    'matching',
+    'notification',
+  ])
+  assert.equal(new Set([health.gateway, ...Object.values(health.services)]).size, 7)
+  assert.equal((await fetch(base + '/api/state')).status, 401)
+  assert.match(await (await fetch(base)).text(), /socket.io.js/)
+  async function call(path, token, data, status = 200) {
+    const res = await fetch('http://127.0.0.1:' + server.address().port + path, {
+      method: data ? 'POST' : 'GET',
+      headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
+      body: JSON.stringify(data),
+    })
+    const body = await res.json()
+    assert.equal(res.status, status, JSON.stringify(body))
+    return body
+  }
+  const full = { name: '  Test   Rider ', password: require('crypto').randomUUID(), role: 'rider' }
+  await call('/auth', null, { ...full, signup: true })
+  const login = await call('/auth', null, { ...full, name: 'test rider' })
+  assert.equal((await call('/api/state', login.token)).user.name, 'Test Rider')
+  await call('/auth', null, { ...full, name: 'Test Rider', signup: true }, 400)
+  await call('/auth', null, { ...full, name: 'Guest 99', signup: true }, 400)
+  const guest = (await call('/guest', null, {})).token
+  const act = (token, action, extra = {}, status) =>
+    call('/api/action', token, { action, ...extra }, status)
+  const state = (token) => call('/api/state', token)
+  const socket = require('socket.io-client').io(base, {
+    auth: { token: guest },
+    reconnection: false,
+  })
+  t.after(() => socket.disconnect())
+  await require('events').once(socket, 'connect', { signal: AbortSignal.timeout(5000) })
+  const signal = require('events').once(socket, 'refresh', { signal: AbortSignal.timeout(5000) })
+  const trip = { from: 2, to: 4, demo: true }
+  const offer = await call('/api/quote', guest, trip)
+  await act(guest, 'book', { ...trip, quote: 'invalid' }, 400)
+  await act(guest, 'book', { ...trip, quote: offer.id, fare: 1 })
+  await signal
+  assert.equal((await state(guest)).rides[0].fare, offer.fare)
+  assert.equal((await state(guest)).rides[0].pricing.id, offer.id)
+  assert.equal((await state(guest)).rides[0].status, 'Offered')
+  await act(guest, 'book', trip, 400)
+  await act(guest, 'cancel', { id: 1 })
+  const auth = { name: 'LocalDriver', password: require('crypto').randomUUID(), role: 'driver' }
+  await call('/auth', null, { ...auth, signup: true })
+  const driver = (await call('/auth', null, auth)).token
+  await t.test('reject malformed flags and authentication headers', async () => {
+    await act(driver, 'location', { from: 2, online: 'false' }, 400)
+    assert.equal((await state(driver)).user.online, false)
+    await call('/auth', null, { ...full, signup: 'false' }, 400)
+    const invalid = await fetch(base + '/api/state', {
+      headers: { Authorization: 'Invalid' + guest },
+    })
+    assert.equal(invalid.status, 401)
+    const result = await fetch(base + '/api/state', {
+      headers: { Authorization: 'Bearer ' + guest },
+    })
+    assert.equal(result.headers.get('cache-control'), 'no-store')
+    assert.ok(!('hash' in (await result.json()).user))
+  })
+  await act(driver, 'location', { from: 2, online: true })
+  const real = await call('/api/quote', guest, { ...trip, demo: false })
+  await act(guest, 'book', { ...trip, demo: false, quote: real.id })
+  await act(guest, 'Offered', { id: 2 }, 400)
+  for (const action of ['Offered', 'Accepted', 'Arrived', 'Riding']) {
+    assert.equal((await state(driver)).rides[0].status, action)
+    await act(driver, action, { id: 2 })
+  }
+  assert.equal((await state(guest)).rides[0].status, 'Completed')
+  assert.equal((await state(driver)).user.at, 4)
+  assert.equal((await state(guest)).rides[0].payments[0].outcome, 'Paid')
+  const online = { ...trip, demo: false, method: 'online' }
+  const estimate = await call('/api/quote', guest, online)
+  await act(guest, 'book', { ...online, quote: estimate.id })
+  const pay = (who, outcome, status = 200) =>
+    call('/api/payment', who, { id: 3, outcome, fare: 1 }, status)
+  await pay(guest, 'Paid', 400)
+  for (const action of ['Offered', 'Accepted', 'Arrived', 'Riding'])
+    await act(driver, action, { id: 3 })
+  await pay(driver, 'Paid', 400)
+  await pay(guest, 'Failed')
+  assert.equal((await state(guest)).rides[0].paid, false)
+  const [first, second] = await Promise.all([pay(guest, 'Paid'), pay(guest, 'Paid')])
+  assert.equal(first.ref, second.ref)
+  const paid = (await state(guest)).rides[0]
+  assert.equal(paid.fare, estimate.fare)
+  assert.equal(paid.paid, true)
+  await t.test('operator access and paid fare totals', async () => {
+    await call('/admin/summary', guest, undefined, 403)
+    const stats = await call('/admin/summary', app.adminPath.split('#')[1])
+    assert.equal(stats.revenue, estimate.fare + real.fare)
+    assert.equal(stats.completed, 2)
+    assert.equal(stats.cancelled, 1)
+    assert.equal(stats.active, 0)
+    assert.equal(stats.trips, 3)
+    assert.equal(stats.days.length, 7)
+    assert.equal(stats.online, 5)
+    assert.equal(JSON.stringify(stats).includes('LocalDriver'), false)
+  })
+  await t.test('documentation and malformed request handling', async () => {
+    const doc = await call('/openapi.json')
+    assert.equal(Object.keys(doc.paths).length, 8)
+    assert.equal(doc.paths['/api/payment'].post.security[0].session.length, 0)
+    assert.match(await (await fetch(base + '/docs')).text(), /Dispatch API/)
+    const invalid = await fetch(base + '/auth', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: '{',
+    })
+    assert.equal(invalid.status, 400)
+    assert.equal((await invalid.json()).error, 'Invalid JSON')
+  })
+  await t.test('recover a test payment worker without duplicating settlement', async () => {
+    process.kill(health.services.payment)
+    let current
+    for (let n = 0; n < 60; n++) {
+      await new Promise((resolve) => setTimeout(resolve, 150))
+      current = await (await fetch(base + '/health')).json()
+      if (current.services.payment && current.services.payment !== health.services.payment) break
+    }
+    assert.ok(current.services.payment)
+    assert.notEqual(current.services.payment, health.services.payment)
+    assert.equal((await pay(guest, 'Paid')).ref, first.ref)
+  })
+  assert.deepEqual(
+    paid.payments.map((x) => x.outcome),
+    ['Failed', 'Paid'],
+  )
+})
+
+test('double booking rolls back without removing existing trip', async () => {
+  delete require.cache[require.resolve('./backend/shared/database')]
+  const store = require('./backend/shared/database')({
+    users: [
+      { id: 1, name: 'D', role: 'driver', at: 0, online: true },
+      { id: 2, name: 'R', role: 'rider' },
+      { id: 3, name: 'B', role: 'rider' },
+    ],
+    rides: [],
+  })
+  const ride = {
+    id: 1,
+    rider: 2,
+    driver: 1,
+    from: 0,
+    to: 1,
+    fare: 80,
+    status: 'Accepted',
+    demo: false,
+    created: 1,
+    time: 1,
+    skipped: [],
+  }
+  await store.update((s) => s.rides.push(ride))
+  await assert.rejects(
+    store.update((s) => s.rides.push({ ...ride, id: 2, rider: 3 })),
+    /UNIQUE constraint failed: rides.driver/,
+  )
+  await assert.rejects(
+    store.update((s) => s.rides.push({ ...ride, id: 3, driver: null })),
+    /UNIQUE constraint failed: rides.rider/,
+  )
+  assert.equal((await store.read()).rides.length, 1)
+})
+
+test('driver lease blocks competing claims and releases after failure', async () => {
+  const { withLock } = require('./backend/matching-service/matching')
+  const locks = new Map()
+  const redis = {
+    async set(key, value, options) {
+      assert.equal(options.NX, true)
+      if (locks.has(key)) return null
+      locks.set(key, value)
+      return 'OK'
+    },
+    async eval(script, { keys, arguments: args }) {
+      if (locks.get(keys[0]) === args[0]) locks.delete(keys[0])
+    },
+  }
+  await assert.rejects(
+    withLock(redis, 'd', async () => {
+      assert.equal(await withLock(redis, 'd', () => true), false)
+      throw Error('rollback')
+    }),
+    /rollback/,
+  )
+  assert.equal(await withLock(redis, 'd', () => true), true)
+})
+test('GPS bounds and simulated ride position', async () => {
+  const { nearest, position, km } = await import('./frontend/geo.mjs')
+  const p = [
+    ['A', 23.245, 77.377, 18, 40],
+    ['B', 23.23, 77.365, 9, 64],
+  ]
+  assert.equal(nearest(p, { latitude: 23.23, longitude: 77.365 }), 1)
+  assert.equal(nearest(p, { latitude: 28, longitude: 77 }), -1)
+  assert.equal(km(p[0], p[0]), 0)
+  assert.equal(
+    position({ demo: true, origin: 0, from: 0, to: 1, status: 'Riding', time: 0 }, p, 9000)[4],
+    52,
+  )
+})
+
+test('road pricing, surge ceiling, single-use quotes and route bends', async () => {
+  const { issue, redeem } = require('./backend/ride-service/fares')
+  const { along } = await import('./frontend/geo.mjs')
+  const users = Array.from({ length: 4 }, () => ({ role: 'driver', online: true, bot: true }))
+  const s = { users, rides: [] }
+  const road = {
+    km: 5.1,
+    points: [
+      [23, 77],
+      [23.01, 77],
+      [23.01, 77.01],
+    ],
+  }
+  const quote = () => issue(1, 0, 2, true, road, s)
+  const q = quote()
+  assert.equal(q.fare, 127)
+  const booking = { from: 0, to: 2, demo: true, quote: q.id }
+  assert.equal(redeem(1, { ...booking, to: 3 }), undefined)
+  assert.equal(redeem(1, booking).fare, 127)
+  assert.equal(redeem(1, booking), undefined)
+  s.rides = Array(3).fill({ status: 'Accepted', demo: true })
+  assert.equal(quote().multiplier, 1.25)
+  s.rides.push({ status: 'Searching', demo: true })
+  assert.equal(quote().multiplier, 1.5)
+  assert.deepEqual(along(road.points, 0.5)[1], 77)
+  assert.deepEqual(along(road.points, 1), road.points[2])
+})
+
+test('theme uses system defaults, manual overrides and storage events', () => {
+  const vm = require('node:vm')
+  const source = require('node:fs').readFileSync('public/theme.js', 'utf8')
+  const events = {}
+  const prefs = { matches: true, addEventListener: (key, fn) => (events[key] = fn) }
+  const dataset = {}
+  let saved
+  const browser = {
+    document: { documentElement: { dataset } },
+    window: { addEventListener: (key, fn) => (events[key] = fn), dispatchEvent() {} },
+    matchMedia: () => prefs,
+    localStorage: { getItem: () => saved },
+    Event,
+  }
+  vm.runInNewContext(source, browser)
+  assert.equal(dataset.theme, 'dark')
+  saved = 'light'
+  events.storage({key:'dispatch-theme'})
+  assert.equal(dataset.theme, 'light')
+  events.change()
+  assert.equal(dataset.theme, 'light')
+  browser.localStorage.getItem = () => { throw Error('blocked') }
+  events.change()
+  assert.equal(dataset.theme, 'dark')
+})
