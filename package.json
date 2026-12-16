@@ -1,0 +1,24 @@
+{
+  "name": "dispatch-node",
+  "private": true,
+  "scripts": {
+    "start": "node build.js && node server.js",
+    "test": "node --test test.js"
+  },
+  "dependencies": {
+    "@prisma/client": "^6.19.3",
+    "bcryptjs": "2.4.3",
+    "esbuild": "0.25.12",
+    "express": "4.22.3",
+    "jsonwebtoken": "9.0.3",
+    "kafkajs": "^2.2.4",
+    "leaflet": "^1.9.4",
+    "prisma": "^6.19.3",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "redis": "^4.7.1",
+    "socket.io": "^4.8.4",
+    "socket.io-client": "^4.8.4",
+    "swagger-ui-dist": "^5.36.0"
+  }
+}
