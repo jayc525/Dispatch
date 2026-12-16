@@ -1,0 +1,33 @@
+header .theme-toggle {
+  display:inline-flex; align-items:center; justify-content:center; gap:7px;
+  width:auto; margin:0; padding:10px 14px; border-radius:32px;
+  color:#16463c; background:#fff; border:1px solid #c9dad6; font-size:14px;
+}
+html[data-theme=dark] { color-scheme:dark; --ink:#edf6f4; --sea:#8ee5cd; --line:#324849; --paper:#172729; background:#0d181b }
+[data-theme=dark] body { background:#0d181b; color:var(--ink) }
+[data-theme=dark] :is(section,article,aside,nav) {background:#172729;border-color:var(--line);color:var(--ink)}
+[data-theme=dark] :is(p,label,footer) {color:#b3c9c8}
+[data-theme=dark] :is(header span, .light, .theme-toggle, .mapbar button, .check,.trip,.fields,nav button) {background:#243c3d;color:#e0f4ec;border-color:var(--line)}
+[data-theme=dark] :is(.fields select,select,input:not([type=checkbox])) {background:#102022;color:#f3faf7;border-color:#415956}
+[data-theme=dark] .fields select {background:transparent}
+[data-theme=dark] input::placeholder {color:#a8bdbb}
+[data-theme=dark] :is(.dark,.fields button,nav button[aria-pressed=true],header i,.metrics section:first-child) {background:#206157;color:#f6fffd;border-color:#173435}
+[data-theme=dark] .fields label:first-child:before {background:#d4fa87}
+[data-theme=dark] .fields label:last-child:before {background:#62c9ff}
+[data-theme=dark] button:not(.light,.link,.theme-toggle,.dark,.mapbar button,nav button,.fields button) {color:#0e251d}
+[data-theme=dark] .booking>button:not(.light,.link),[data-theme=dark] .trip>button:not(.light) {color:#0f271a}
+[data-theme=dark] :is(.receipt,hr,aside div,.stop) {border-color:var(--line)}
+[data-theme=dark] .receipt p {color:#ffd498}
+[data-theme=dark] [role=alert] {color:#ffaba1}
+[data-theme=dark] .steps div {background:#365050}
+[data-theme=dark] .steps .filled {background:#92e8b1}
+[data-theme=dark] .board article > svg,[data-theme=dark] .map {background:#18282b}
+[data-theme=dark] #blocks rect {fill:#1d3337;stroke:#30464a}
+[data-theme=dark] .board article > svg > path[fill=none] {stroke:#415859}
+[data-theme=dark] .board article > svg > path[fill="#a7dce9"] {fill:#173f57}
+[data-theme=dark] .board article > svg text {fill:#f0f8f6;stroke:#132428}
+[data-theme=dark] .board article > svg line {stroke:#83f1c2}
+[data-theme=dark] .leaflet-tile-pane {filter:invert(1) hue-rotate(165deg) brightness(.91) saturate(.62)}
+[data-theme=dark] .leaflet-overlay-pane path[stroke="#106b63"] {stroke:#8cffe0}
+[data-theme=dark] .leaflet-control-zoom a {background:#1c373b;color:#fff}
+@media(max-width:600px){header .theme-toggle{padding:9px;font-size:12px}header a{font-size:12px}}
