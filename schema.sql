@@ -22,3 +22,9 @@ CREATE TABLE IF NOT EXISTS payment_attempts (
  created_ms BIGINT NOT NULL
 );
 CREATE UNIQUE INDEX IF NOT EXISTS single_payment ON payment_attempts(ride_id) WHERE outcome='Paid';
+
+CREATE INDEX IF NOT EXISTS dispatch_user_lookup ON users (LOWER(name));
+CREATE INDEX IF NOT EXISTS dispatch_rider_history ON rides (rider);
+CREATE INDEX IF NOT EXISTS dispatch_driver_history ON rides (driver);
+CREATE INDEX IF NOT EXISTS dispatch_pending ON rides (status,demo) WHERE status NOT IN ('Completed','Cancelled');
+CREATE INDEX IF NOT EXISTS dispatch_ride_payments ON payment_attempts (ride_id);

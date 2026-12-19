@@ -13,6 +13,19 @@ async function withLock(redis, key, work) {
   }
 }
 
+async function ensureTopic(admin, topic) {
+  await admin.connect()
+  try {
+    if ((await admin.listTopics()).includes(topic)) return
+    await admin.createTopics({
+      topics: [{ topic, numPartitions: 1, replicationFactor: 1 }],
+      waitForLeaders: true,
+    })
+  } finally {
+    await admin.disconnect()
+  }
+}
+
 async function start({ read, assign, places, scope }) {
   const redis = require('redis').createClient({
     url: 'redis://127.0.0.1:16379',
@@ -28,15 +41,7 @@ async function start({ read, assign, places, scope }) {
   })
   const topic = 'dispatch.search.' + scope
   const admin = kafka.admin()
-  await admin.connect()
-  try {
-    await admin.createTopics({
-      topics: [{ topic, numPartitions: 1, replicationFactor: 1 }],
-      waitForLeaders: true,
-    })
-  } finally {
-    await admin.disconnect()
-  }
+  await ensureTopic(admin, topic)
   const producer = kafka.producer()
   const consumer = kafka.consumer({ groupId: 'matching-' + scope })
   await producer.connect()
@@ -91,4 +96,4 @@ async function start({ read, assign, places, scope }) {
     }
   }
 }
-module.exports = { start, withLock }
+module.exports = { start, withLock, ensureTopic }

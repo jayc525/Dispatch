@@ -16,7 +16,7 @@ function load() {
     })
   return loading
 }
-export default function City({ quoted, p, from, to, onPick, ride, drivers, now }) {
+export default function City({ awaitingQuote, quoted, p, from, to, onPick, ride, drivers, now }) {
   const [online, toggle] = useState(HAS_MAP),
     [message, note] = useState('')
   const [route, setRoute] = useState(null)
@@ -31,7 +31,7 @@ export default function City({ quoted, p, from, to, onPick, ride, drivers, now }
   const key = from + '-' + to
   const road = quoted ? (quoted.points ? quoted : null) : route?.key === key ? route : null
   useEffect(() => {
-    if (!online || !b || from === to || quoted) return
+    if (!online || !b || from === to || quoted || awaitingQuote) return
     const abort = new AbortController()
     const timer = setTimeout(async () => {
       try {
@@ -45,7 +45,7 @@ export default function City({ quoted, p, from, to, onPick, ride, drivers, now }
             ',' +
             b[1] +
             '?overview=full&geometries=geojson',
-          { signal: abort.signal },
+          { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(2500)]) },
         )
         const path = (await result.json()).routes[0]
         if (!abort.signal.aborted)
@@ -61,7 +61,7 @@ export default function City({ quoted, p, from, to, onPick, ride, drivers, now }
       clearTimeout(timer)
       abort.abort()
     }
-  }, [online, key, !!quoted])
+  }, [online, key, !!quoted, awaitingQuote])
   const [approach, setApproach] = useState(null)
   useEffect(() => {
     if (!online || !ride?.demo || ride.origin == null || ride.origin === from) return
@@ -77,7 +77,7 @@ export default function City({ quoted, p, from, to, onPick, ride, drivers, now }
         ',' +
         a[1] +
         '?overview=full&geometries=geojson',
-      { signal: abort.signal },
+      { signal: AbortSignal.any([abort.signal, AbortSignal.timeout(2500)]) },
     )
       .then((res) => res.json())
       .then((json) =>

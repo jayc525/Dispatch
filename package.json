@@ -3,7 +3,12 @@
   "private": true,
   "scripts": {
     "start": "node build.js && node server.js",
-    "test": "node --test test.js"
+    "test": "node --test test.js",
+    "dev": "npm start",
+    "db:generate": "prisma generate --schema schema.prisma",
+    "infra:up": "docker compose up -d --wait --wait-timeout 180",
+    "infra:stop": "docker compose stop",
+    "test:stack": "node check-stack.js"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

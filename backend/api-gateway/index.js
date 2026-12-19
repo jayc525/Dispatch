@@ -40,13 +40,14 @@ function recover(name) {
   }, delay)
 }
 const unavailable = () => Object.assign(Error('Service unavailable'), { status: 503 })
-function call(name, route, body = {}, uid, method = 'POST') {
+function call(name, route, body = {}, uid, method = 'POST', metrics) {
   const worker = children.get(name)
   if (!worker?.ready) return Promise.reject(unavailable())
   return new Promise((resolve, reject) => {
     const id = random()
     const timer = setTimeout(() => finish(unavailable()), route === 'ping' ? 3000 : 45000)
-    function finish(error, data) {
+    function finish(error, data, timings) {
+      if (metrics && timings) Object.assign(metrics, timings)
       clearTimeout(timer)
       worker.pending.delete(id)
       if (error) reject(error)
@@ -93,11 +94,15 @@ function spawn(name) {
         return
       }
       if (msg.event === 'refresh') {
+        for (const service of ['ride', 'matching']) {
+          const target = children.get(service)
+          if (target?.ready && target.child.connected) target.child.send({ wake: true }, () => {})
+        }
         refresh()
         return
       }
       const err = msg.error ? Object.assign(Error(msg.error), { status: msg.status }) : null
-      worker.pending.get(msg.id)?.(err, msg.data)
+      worker.pending.get(msg.id)?.(err, msg.data, msg.timings)
     })
     child.send({ init: true, key: ['auth', 'notification'].includes(name) ? key : null })
   })
@@ -123,6 +128,22 @@ app.shutdown = async () => {
 }
 const wrap = (fn) => (req, res, next) => fn(req, res).catch(next)
 app.disable('x-powered-by')
+app.use((req, res, next) => {
+  const start = performance.now()
+  const writeHead = res.writeHead
+  res.writeHead = function (...args) {
+    const ms = performance.now() - start
+    const parts = Object.entries(res.locals.metrics || {})
+    res.setHeader('Server-Timing', [
+      'dispatch;dur=' + ms.toFixed(1),
+      ...parts.map(([name, duration]) => name + ';dur=' + duration),
+    ].join(', '))
+    if (ms >= 500 && req.route) console.warn('Slow request', req.method, req.route.path,
+      Math.round(ms), 'ms', ...parts.map(([name, duration]) => name + '=' + duration + 'ms'))
+    return writeHead.apply(this, args)
+  }
+  next()
+})
 app.use(express.json({ limit: '8kb' }))
 app.use((req, res, next) => {
   if (req.method === 'POST' && (!req.body || Array.isArray(req.body)))
@@ -175,7 +196,8 @@ app.use('/api', (req, res, next) => {
 function forward(name, route) {
   return wrap(async (req, res) => {
     const target = route === '/api/action' && req.body?.action === 'location' ? 'location' : name
-    res.json(await call(target, route, req.body, req.uid, req.method))
+    res.locals.metrics = {}
+    res.json(await call(target, route, req.body, req.uid, req.method, res.locals.metrics))
   })
 }
 for (const route of ['/guest', '/auth']) app.post(route, forward('auth', route))

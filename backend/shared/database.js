@@ -1,6 +1,10 @@
 const schema = require('fs').readFileSync(__dirname + '/../../schema.sql', 'utf8')
 const pg = process.env.DISPATCH_ENGINE === 'postgres'
-let transaction
+let transaction, query
+const bind = (sql) => {
+  let n = 0
+  return sql.replace(/\?/g, () => '$' + ++n)
+}
 if (pg) {
   const url = new URL(process.env.DISPATCH_DATABASE_URL)
   if (!url.searchParams.has('connect_timeout')) url.searchParams.set('connect_timeout', '30')
@@ -9,31 +13,27 @@ if (pg) {
     datasourceUrl: url.href,
     transactionOptions: { maxWait: 30000, timeout: 60000 },
   })
-  transaction = (fn) =>
+  query = (sql, ...args) => client.$queryRawUnsafe(bind(sql), ...args)
+  transaction = (fn, readonly = false) =>
     client.$transaction(async (tx) => {
-      await tx.$queryRawUnsafe('SELECT 1 AS locked FROM pg_advisory_xact_lock(4314141)')
+      if (!readonly) await tx.$queryRawUnsafe('SELECT 1 AS locked FROM pg_advisory_xact_lock(4314141)')
       return fn({
-        all: (sql) => tx.$queryRawUnsafe(sql),
-        run: (sql, ...values) => {
-          let n = 0
-          return tx.$executeRawUnsafe(
-            sql.replace(/\?/g, () => '$' + ++n),
-            ...values,
-          )
-        },
+        all: (sql, ...args) => tx.$queryRawUnsafe(bind(sql), ...args),
+        run: (sql, ...args) => tx.$executeRawUnsafe(bind(sql), ...args),
       })
-    })
+    }, readonly ? { isolationLevel: 'RepeatableRead' } : {})
 } else {
   const db = new (require('node:sqlite').DatabaseSync)(process.env.DISPATCH_DB || 'dispatch.db')
   db.exec('PRAGMA busy_timeout=10000')
   const adapter = {
-    all: (sql) => db.prepare(sql).all(),
+    all: (sql, ...args) => db.prepare(sql).all(...args),
     run: (sql, ...values) => db.prepare(sql).run(...values),
   }
   let queue = Promise.resolve()
-  transaction = (fn) => {
+  query = (sql, ...args) => transaction(db => db.all(sql, ...args), true)
+  transaction = (fn, readonly = false) => {
     const job = queue.then(async () => {
-      db.exec('BEGIN IMMEDIATE')
+      db.exec(readonly ? 'BEGIN' : 'BEGIN IMMEDIATE')
       try {
         const result = await fn(adapter)
         db.exec('COMMIT')
@@ -48,21 +48,62 @@ if (pg) {
   }
 }
 
-async function load(db) {
-  const users = await db.all(
-    'SELECT users.*,locations.stop,locations.online FROM users LEFT JOIN locations ON users.id=locations.uid ORDER BY users.id',
-  )
+const active = "status NOT IN ('Completed','Cancelled')"
+async function load(db, scope = {}) {
+  let where = '', args = [], usersWhere = '', userArgs = []
+  if (scope.create) {
+    usersWhere = 'WHERE locations.online=1 OR users.id=(SELECT MAX(id) FROM users) OR LOWER(users.name)=LOWER(?)'
+    userArgs = [scope.name || '']
+  } else if (scope.uid != null) {
+    where = 'WHERE rider=? OR driver=?'
+    args = [scope.uid, scope.uid]
+    usersWhere = `WHERE users.id=? OR locations.online=1
+      OR users.id IN (SELECT driver FROM rides WHERE rider=?)
+      OR users.id IN (SELECT rider FROM rides WHERE driver=?)`
+    userArgs = [scope.uid, scope.uid, scope.uid]
+  } else if (scope.active) {
+    where = 'WHERE ' + active
+    usersWhere = "WHERE users.role='driver' OR users.id=?"
+    userArgs = [scope.actor || 0]
+  } else if (scope.payment) {
+    where = 'WHERE rides.id=?'
+    args = [scope.payment]
+  }
+  // One statement gives every collection the same snapshot, even without an explicit read transaction.
+  const columns = {
+    users: 'id name role bot rating stop online',
+    rides: 'id rider driver pickup destination origin fare status demo paid created changed skipped details',
+    attempts: 'ref ride_id outcome created_ms',
+  }
+  function collection(name, sql) {
+    if (!sql) return "'[]' AS " + name
+    const fields = columns[name].split(' ').map(k => `'${k}',src.${k}`).join(',')
+    const aggregate = pg ? 'CAST(json_agg(src) AS TEXT)' : `json_group_array(json_object(${fields}))`
+    return `(SELECT ${aggregate} FROM (${sql}) AS src) AS ${name}`
+  }
+  const history = !scope.create && !scope.active
+  const [snapshot] = await db.all(`SELECT
+    ${collection('users', !scope.payment && `SELECT users.id,users.name,users.role,users.bot,users.rating,
+      locations.stop,locations.online FROM users LEFT JOIN locations ON users.id=locations.uid
+      ${usersWhere} ORDER BY users.id`)},
+    ${collection('attempts', history && `SELECT * FROM payment_attempts
+      WHERE ride_id IN (SELECT id FROM rides ${where}) ORDER BY created_ms`)},
+    ${collection('rides', !scope.create && `SELECT rides.*,trip_prices.details FROM rides
+      LEFT JOIN trip_prices ON rides.id=trip_prices.ride_id ${where} ORDER BY rides.id DESC`)},
+    ${scope.booking ? '(SELECT MAX(id) FROM rides)' : 'NULL'} AS last_id`,
+    ...userArgs, ...(history ? args : []), ...args)
+  const users = JSON.parse(snapshot.users || '[]')
+  const attempts = JSON.parse(snapshot.attempts || '[]')
+  const rides = JSON.parse(snapshot.rides || '[]')
   const payments = new Map()
-  for (const row of await db.all('SELECT * FROM payment_attempts ORDER BY created_ms')) {
+  for (const row of attempts) {
     if (!payments.has(row.ride_id)) payments.set(row.ride_id, [])
     payments
       .get(row.ride_id)
       .push({ ref: row.ref, outcome: row.outcome, time: Number(row.created_ms) })
   }
-  const rides = await db.all(
-    'SELECT rides.*,trip_prices.details FROM rides LEFT JOIN trip_prices ON rides.id=trip_prices.ride_id ORDER BY rides.id DESC',
-  )
   return {
+    ...(scope.booking ? { nextId: (snapshot.last_id || 0) + 1 } : {}),
     users: users.map(({ stop, online, bot, ...u }) => ({
       ...u,
       at: stop,
@@ -89,7 +130,7 @@ async function load(db) {
 async function save(db, state, previous = {}) {
   const changed = (row) => previous[row.id] !== JSON.stringify(row)
   for (const u of state.users.filter(changed)) {
-    await db.run(
+    if (!previous[u.id]) await db.run(
       'INSERT INTO users VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',
       u.id,
       u.name,
@@ -153,16 +194,29 @@ module.exports = (initial) => {
     const legacy = !pg && (await db.all("SELECT name FROM sqlite_master WHERE name='state'")).length
     await save(db, legacy ? JSON.parse((await db.all('SELECT data FROM state'))[0].data) : initial)
   })
-  return {
+  const store = {
     ready,
-    read: async () => {
-      await ready
-      return transaction(load)
+    async demand(demo) {
+      const [row] = await query(`SELECT
+        (SELECT COUNT(*) FROM rides WHERE ${active} AND demo=?) AS demand,
+        (SELECT COUNT(*) FROM users u JOIN locations l ON l.uid=u.id
+         WHERE u.role='driver' AND l.online=1 AND u.bot=?) AS supply`, Number(demo), Number(demo))
+      return { demand: Number(row.demand), supply: Number(row.supply) }
     },
-    update: async (fn) => {
+    async credentials(name) {
+      const [user] = await query('SELECT id,hash FROM users WHERE LOWER(name)=LOWER(?)', name)
+      return user
+    },
+    pending: () => query(`SELECT id,status,demo,changed FROM rides WHERE ${active}`),
+    searching: () => query("SELECT id,status FROM rides WHERE status='Searching'"),
+    read: async (scope) => {
+      await ready
+      return load({ all: query }, scope)
+    },
+    update: async (fn, scope) => {
       await ready
       return transaction(async (db) => {
-        const state = await load(db)
+        const state = await load(db, scope)
         const previous = {}
         for (const u of state.users) previous[u.id] = JSON.stringify(u)
         for (const r of state.rides) previous['r' + r.id] = JSON.stringify(r)
@@ -172,4 +226,9 @@ module.exports = (initial) => {
       })
     },
   }
+  for (const name of ['read', 'update', 'demand', 'credentials']) {
+    const run = store[name]
+    store[name] = (...args) => require('./timing').measure('db', () => run(...args))
+  }
+  return store
 }

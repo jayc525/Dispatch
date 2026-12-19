@@ -2,13 +2,14 @@ import ThemeToggle from './ThemeToggle.jsx'
 import Admin from './Admin.jsx'
 import { Checkout, History, methodName } from './Payments.jsx'
 import City from './City.jsx'
-import { nearest } from './geo.mjs'
+import { nearest, km } from './geo.mjs'
 import React, { useState, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 
 function App() {
   const [state, set] = useState(null),
     [error, warn] = useState(''),
+    [pending, setPending] = useState(''),
     [signup, mode] = useState(false)
   const [from, start] = useState(2),
     [to, end] = useState(4),
@@ -20,57 +21,75 @@ function App() {
   async function api(path, data) {
     const token = sessionStorage.dispatch
     const res = await fetch(path, {
+      signal: AbortSignal.timeout(50000),
       method: data ? 'POST' : 'GET',
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
     })
-    const body = await res.json()
+    const body = await res.json().catch(() => {
+      throw Error('Unexpected server response. Open the Dispatch URL printed by npm start.')
+    })
     if (res.status === 401 && token === sessionStorage.dispatch) logout()
-    if (!res.ok) throw Error(body.error)
+    if (!res.ok) throw Error(body.error || 'Request failed (' + res.status + ')')
     return body
   }
+  const refreshing = React.useRef(null)
   async function refresh() {
     const token = sessionStorage.dispatch
-    if (!token) return
+    if (!token || refreshing.current === token) return
+    refreshing.current = token
     try {
       const s = await api('/api/state')
       if (token === sessionStorage.dispatch) set(s)
     } catch (e) {
-      warn(e.message)
+      if (token === sessionStorage.dispatch || !sessionStorage.dispatch) warn(e.message)
+    } finally {
+      if (refreshing.current === token) refreshing.current = null
     }
   }
   useEffect(() => {
     let socket
-    refresh()
+    if (!state) refresh()
     const timer = setInterval(() => {
-      if (
-        !socket?.connected ||
-        state?.rides.some((r) => r.demo && !['Completed', 'Cancelled'].includes(r.status))
-      )
-        refresh()
-    }, 1000)
+      if (!socket?.connected && sessionStorage.dispatch) refresh()
+    }, 3000)
     if (state && typeof window.io === 'function') {
       socket = window.io({ auth: { token: sessionStorage.dispatch } })
-      socket.on('connect', refresh)
+      let connected = false
+      socket.on('connect', () => {
+        if (connected) refresh()
+        connected = true
+      })
       socket.on('refresh', refresh)
     }
     const backup = setInterval(() => {
       if (socket?.connected) refresh()
-    }, 15000)
+    }, 30000)
     return () => {
       clearInterval(timer)
       clearInterval(backup)
       socket?.disconnect()
     }
-  }, [state?.user.id, state?.rides[0]?.status])
+  }, [state?.user.id])
   async function send(path, data) {
+    const auth = path === '/guest' || path === '/auth'
+    if (auth && pending) return
+    if (auth) setPending(path)
     warn('')
     try {
       const result = await api(path, data)
-      if (result.token) sessionStorage.dispatch = result.token
+      if (auth) {
+        if (!result.token) throw Error('No session returned. Please restart Dispatch.')
+        sessionStorage.dispatch = result.token
+        mode(false)
+        if (result.state?.user) return set(result.state)
+      }
       await refresh()
     } catch (e) {
-      warn(e.message)
+      warn(e.name === 'TimeoutError' ? 'Request timed out. Check the Dispatch terminal and try again.' :
+        e.message === 'Failed to fetch' ? 'Cannot reach Dispatch. Check that npm start is running.' : e.message)
+    } finally {
+      if (auth) setPending('')
     }
   }
   const { places: p, user: u, rides = [], drivers = [] } = state || {}
@@ -99,7 +118,7 @@ function App() {
           expiry = setTimeout(() => renew((n) => n + 1), 5000)
         }
       }
-    }, 350)
+    }, 120)
     return () => {
       live = false
       clearTimeout(timer)
@@ -204,7 +223,10 @@ function App() {
             <>
               <h1>Where to?</h1>
               <p>Pick two stops on the map to preview a trip through Bhopal.</p>
-              <button onClick={() => send('/guest', {})}>Ride as a guest　→</button>
+              <button disabled={!!pending} onClick={() => send('/guest', {})}>
+                {pending === '/guest' ? 'Opening guest dashboard…' : 'Ride as a guest　→'}
+              </button>
+              {error && <p role="alert">{error}</p>}
               <hr />
               <h2>{signup ? 'Create account' : 'Sign in to ride or drive'}</h2>
               <form
@@ -234,9 +256,12 @@ function App() {
                     <option value="driver">Driver</option>
                   </select>
                 )}
-                <button className="dark">{signup ? 'Register' : 'Sign in'}</button>
+                <button disabled={!!pending} className="dark">
+                  {pending === '/auth' ? (signup ? 'Creating account…' : 'Signing in…') : signup ? 'Register' : 'Sign in'}
+                </button>
               </form>
               <button
+                disabled={!!pending}
                 className="link"
                 onClick={() => {
                   warn('')
@@ -351,6 +376,12 @@ function App() {
                 </select>
               </label>
               <p>Demo trip · No real charges</p>
+              {!quote && from !== to && (
+                <p role="status">
+                  Estimated ₹{45 + Math.round(km(p[from], p[to]) * 16)} · Direct distance before demand pricing.
+                  Checking road distance…
+                </p>
+              )}
               {quote && (
                 <div className="receipt" aria-live="polite">
                   <div>
@@ -379,12 +410,12 @@ function App() {
                   ? 'Choose different stops'
                   : quote
                     ? 'Book for ₹' + quote.fare + '　→'
-                    : 'Calculating fare…'}
+                    : 'Checking final fare…'}
               </button>
               <p>Quotes refresh every minute. Your fare is fixed once booked.</p>
             </>
           )}
-          {error && <p role="alert">{error}</p>}
+          {u && error && <p role="alert">{error}</p>}
         </section>
         <div className="board">
           {!r && !due && (
@@ -399,6 +430,7 @@ function App() {
             </nav>
           )}
           <City
+            awaitingQuote={!!u && !driver && !r && !due && !quote}
             quoted={due?.pricing?.road || r?.pricing?.road || quote?.road}
             p={stops}
             from={due?.from ?? r?.from ?? from}

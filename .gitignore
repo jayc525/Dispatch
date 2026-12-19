@@ -17,3 +17,4 @@ public/leaflet.css
 coverage/
 .DS_Store
 Thumbs.db
+!/environment/.env.example

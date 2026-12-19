@@ -1,3 +1,11 @@
+if (require.main === module && process.env.DISPATCH_SMOKE !== '1') {
+  try {
+    require('./environment/config').load()
+  } catch (error) {
+    console.error('Check environment/.env:', error.message)
+    process.exit(1)
+  }
+}
 const app = require('./backend/api-gateway')
 const pg = process.env.DISPATCH_ENGINE === 'postgres'
 async function stop(code) {
@@ -21,7 +29,8 @@ if (require.main === module) {
   process.on('SIGINT', () => stop(0))
   process.on('SIGTERM', () => stop(0))
   app.ready
-    .then(() => listen(process.env.DISPATCH_SMOKE === '1' ? 0 : pg ? 4142 : 4141))
+    .then(() => listen(process.env.DISPATCH_SMOKE === '1' ? 0 : Number(process.env.PORT) || (pg ? 4142 : 4141)))
     .catch(() => stop(1))
 }
 module.exports = app
+

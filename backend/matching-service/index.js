@@ -1,4 +1,4 @@
-const { read, update, places, distributed } = require('../shared/context')
+const { read, searching, update, places, distributed } = require('../shared/context')
 const { match } = require('../shared/rules')
 module.exports = async function ({ notify }) {
   async function assign(id, uid) {
@@ -7,7 +7,7 @@ module.exports = async function ({ notify }) {
       if (!ride) return false
       match(s, ride, uid)
       return ride.driver === uid
-    })
+    }, { active: true })
     if (assigned) notify()
     return assigned
   }
@@ -19,17 +19,10 @@ module.exports = async function ({ notify }) {
       : process.env.DISPATCH_ENGINE === 'postgres'
         ? 'neon'
         : 'local'
-  const publish = await require('./matching').start({ read, assign, places, scope })
-  let busy = false
-  setInterval(async () => {
-    if (busy) return
-    busy = true
-    try {
-      await publish((await read()).rides)
-    } catch (e) {
-      require('../shared/report')(e)
-    } finally {
-      busy = false
-    }
-  }, 1000)
+  const publish = await require('./matching').start({ read: () => read({ active: true }), assign, places, scope })
+  return require('../shared/schedule')(async () => {
+    const rides = await searching()
+    await publish(rides)
+    return rides.length ? 5000 : 30000
+  })
 }

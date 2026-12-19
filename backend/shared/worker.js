@@ -1,4 +1,5 @@
 const name = process.argv[2]
+let wake
 const routes = new Map()
 const register = (path) => (route, handler) => routes.set(path + route, handler)
 const notify = () => process.send({ event: 'refresh' })
@@ -9,7 +10,7 @@ process.on('message', async (message) => {
   try {
     if (message.init) {
       if (name !== 'notification') await require('./context').ready
-      await require('../' + name + '-service')({
+      wake = await require('../' + name + '-service')({
         post: register('POST'),
         get: register('GET'),
         notify,
@@ -18,10 +19,14 @@ process.on('message', async (message) => {
       process.send({ event: 'ready' })
       return
     }
+    if (message.wake) return wake?.()
     if (route === 'ping') return process.send({ id, data: process.pid })
     const fn = routes.get(method + route)
     if (!fn) throw Error('Unknown route')
-    await fn({ body, uid }, { json: (data) => process.send({ id, data }) })
+    const timings = {}
+    await require('./timing').requests.run(timings, () =>
+      fn({ body, uid }, { json: (data) => process.send({ id, data, timings }) }),
+    )
   } catch (e) {
     if (message.init) {
       report(e)

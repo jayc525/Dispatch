@@ -9,7 +9,7 @@ module.exports = async function ({ post, notify }) {
       check(u.role === 'driver' && !r && valid(from) && typeof online === 'boolean')
       u.online = online
       u.at = from
-    })
+    }, { active: true, actor: req.uid })
     notify()
     res.json({ ok: true })
   })

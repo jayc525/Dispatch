@@ -29,7 +29,6 @@ Two modes demonstrate the same workflow. The standalone app uses SQLite and loca
 
 ## Application preview
 
-<!-- gallery -->
 Screens captured from the local preview with sample data. The map shows the offline city diagram.
 
 ### Home page
@@ -55,10 +54,6 @@ Screens captured from the local preview with sample data. The map shows the offl
 ### Operations dashboard
 
 ![Operations dashboard in dark mode](docs/screenshots/Admin.png)
-
-<!-- /gallery -->
-
-**[Open the six-screen preview](docs/preview.html)** — Download the HTML file or open it locally in a browser. Choose a screen and use **Toggle theme** to compare the light and dark layouts. The preview contains static sample data. It runs without a server or account.
 
 | Screen | What to try in the app |
 | --- | --- |
@@ -111,44 +106,80 @@ The gateway supervises six Node.js child processes. They communicate through loc
 
 ## Getting started
 
-### 1. Install dependencies
+### 1. Open the project in VS Code
 
-Use Node.js 22.17 or newer with npm. Open a terminal in the project root next to package.json.
+Install Node.js 22.17 or newer with npm. In VS Code choose **File → Open Folder**, select the Dispatch folder containing package.json, then choose **Terminal → New Terminal**. The commands below work in Command Prompt, Git Bash and standard macOS or Linux terminals. On Windows, select **Command Prompt** from the terminal dropdown if you prefer it.
 
-```powershell
-npm.cmd install
-npm.cmd test
+Install dependencies once per checkout.
+
+```sh
+npm install
 ```
 
-On macOS or Linux use npm in place of npm.cmd. Run the commands below for a credential-free local demo.
+### 2. Configure the environment
 
-```powershell
-npm.cmd start
-```
+Open [environment/.env.example](environment/.env.example) and save a copy as **environment/.env**. If the private file already exists, edit it directly. The first server start also creates it from the template if missing. Existing values are preserved.
 
-Open [localhost on port 4141](http://127.0.0.1:4141). Use the alternate URL in the terminal if that port is occupied.
-
-### 2. Choose a Windows launcher
-
-| Launcher | Database | Infrastructure |
+| Setting | Default | Purpose |
 | --- | --- | --- |
-| [Start-Dispatch.cmd](Start-Dispatch.cmd) | Local SQLite | Local scoring and polling |
-| [Start-Neon.cmd](Start-Neon.cmd) | Neon PostgreSQL | Local scoring and polling |
-| [Start-Stack.cmd](Start-Stack.cmd) | Neon PostgreSQL | Docker Redis and Kafka, Socket.IO |
+| DISPATCH_ENGINE | sqlite | Choose sqlite or postgres |
+| DISPATCH_DB | dispatch.db | SQLite file relative to the project root |
+| DISPATCH_DATABASE_URL | empty | Your private SSL-enabled Neon connection URL |
+| DISPATCH_STACK | 0 | Set to 1 for Redis, Kafka and Socket.IO |
+| PORT | empty | Optional local port. Defaults to 4141 for SQLite or 4142 for PostgreSQL |
 
-Run one launcher at a time against a given database. Stop the old server with Ctrl+C. The Windows launchers check for missing packages and rebuild the frontend.
+Keep secrets in environment/.env only. Git ignores this file. The example stays blank for other developers. Restart the server after changes. Variables already set in your terminal take precedence.
 
-### 3. Start the full stack
+### 3. Start the local demo
 
-1. Start Docker Desktop and run Start-Stack.cmd. Compose starts Redis and Kafka on loopback ports 16379 and 19092.
-2. The launcher tests matching and notifications against temporary SQLite before requesting a database URL.
-3. Enter your own SSL-enabled Neon URL in the hidden prompt. Use a dedicated database. The app applies [schema.sql](schema.sql) and seeds four simulated drivers on first use.
-4. Open [Dispatch on port 4142](http://127.0.0.1:4142) or the printed URL. Check [/health](http://127.0.0.1:4142/health) for six responsive workers.
+Leave the defaults in place. No Docker or database account is required.
 
-Switching databases keeps their records separate. Avoid Prisma db push because schema.sql defines partial indexes and constraints. Stop the Docker services after the demo with the command below.
+```sh
+npm start
+```
 
-```powershell
-docker compose stop
+Open [Dispatch](http://127.0.0.1:4141) and choose **Ride as a guest**. The command builds React and starts the gateway and six workers. If a port is occupied, use the actual URL printed in the terminal. Stop the app with **Ctrl+C** before switching modes.
+
+### 4. Run the full stack
+
+Start Docker Desktop. In **environment/.env** use these settings and replace the placeholder with your own Neon URL. Only enter the URL in your editor.
+
+```dotenv
+DISPATCH_ENGINE=postgres
+DISPATCH_DATABASE_URL="YOUR_NEON_CONNECTION_STRING"
+DISPATCH_STACK=1
+PORT=4142
+```
+
+Use a dedicated Neon database with sslmode=require or sslmode=verify-full. The server applies [schema.sql](schema.sql) and seeds four demo drivers on first use. SQLite and PostgreSQL keep separate records. Avoid Prisma db push because the SQL schema defines partial indexes and constraints.
+
+Run these commands in order. Wait for the smoke test to print PASS before starting the app.
+
+```sh
+npm run db:generate
+npm run infra:up
+npm run test:stack
+npm start
+```
+
+The smoke test uses a temporary SQLite database. The full app then uses your configured Neon database. Open [Dispatch](http://127.0.0.1:4142), [worker health](http://127.0.0.1:4142/health) or [Swagger UI](http://127.0.0.1:4142/docs). The private dashboard link appears in the terminal.
+
+**For later runs**, start Docker Desktop and run the following. Your saved database URL is loaded automatically.
+
+```sh
+npm run infra:up
+npm start
+```
+
+**Neon without Docker** is also supported. Set DISPATCH_STACK=0, run npm run db:generate once and use npm start.
+
+### 5. Stop services and run tests
+
+Press **Ctrl+C** to stop Node.js. If you started Docker containers, stop them with the first command below. The second command runs the isolated test suite without Neon or Docker.
+
+```sh
+npm run infra:stop
+npm test
 ```
 
 ## Testing the flow
@@ -199,6 +230,14 @@ Copy the returned id into the booking body for POST /api/action. The same rider,
 }
 ```
 
+## Performance and troubleshooting
+
+The rider sees a direct-distance estimate before the server confirms road distance and demand pricing. Booking requires a server quote. Route geometry is cached in memory and, with the stack enabled, in Redis for one hour. The OSRM request timeout is two seconds, plus any rate-limit wait. A failed lookup falls back to direct distance.
+
+Ride and driver changes wake the workers. Idle workers reconcile every 30 seconds. Connected clients use Socket.IO updates with a 30-second backup refresh. Disconnected clients check every three seconds.
+
+To inspect latency, open browser DevTools → Network and select a request such as `/auth` or `/api/quote`. The `Server-Timing` header reports gateway processing time in milliseconds, including downstream service calls until headers are sent. The terminal logs routes taking 500 ms or more without request bodies or credentials. The `db` value measures time in the data layer, including connection waits, transactions and result processing. The `route` value measures route lookup, including cache and rate-limit waits. These run in parallel for fare requests, so their times overlap.
+
 ## Driver matching and locking
 
 In standalone mode the ride worker scores available drivers by approximate distance minus a rating adjustment. In full-stack mode the matching worker uses the following sequence.
@@ -227,7 +266,7 @@ Each Redis lease expires after 15 seconds. A token check prevents one worker fro
 | Topic | Consumer group | Purpose |
 | --- | --- | --- |
 | dispatch.search.neon | matching-neon | PostgreSQL ride searches |
-| dispatch.search.smoke | matching-smoke | Isolated launcher test |
+| dispatch.search.smoke | matching-smoke | Isolated smoke test |
 | dispatch.search.local | matching-local | Kafka with local storage when explicitly enabled |
 
 Messages carry ride IDs. Searching rides are republished about every five seconds. Socket.IO sends refresh signals and clients fetch authorized state through the gateway.
@@ -274,6 +313,4 @@ Cash settlement occurs when the ride finishes. Online checkout supports simulate
 - **Deployment scope.** This local simulator loads shared data for each transaction and serializes writes. It does not provide continuous GPS tracking, independent service deployment or live payments.
 
 ---
-
-
 

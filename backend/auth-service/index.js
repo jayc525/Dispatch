@@ -1,14 +1,15 @@
-const { update, check } = require('../shared/context')
+const dashboard = require('../shared/dashboard')
+const { update, check, credentials, read } = require('../shared/context')
 const bcrypt = require('bcryptjs')
 const jwt = require('jsonwebtoken')
 module.exports = async function ({ post, key }) {
   post('/guest', async (req, res) => {
-    const id = await update((s) => {
-      const id = s.users.length + 1
+    const state = await update((s) => {
+      const id = (s.users.at(-1)?.id ?? 0) + 1
       s.users.push({ id, name: 'Guest ' + id, role: 'rider' })
-      return id
-    })
-    res.json({ token: jwt.sign({ id }, key, { expiresIn: '12h' }) })
+      return dashboard(s, id)
+    }, { create: true })
+    res.json({ state, token: jwt.sign({ id: state.user.id }, key, { expiresIn: '12h' }) })
   })
   post('/auth', async (req, res) => {
     const { password, role, signup = false } = req.body
@@ -23,29 +24,22 @@ module.exports = async function ({ post, key }) {
       typeof password === 'string' && password.length >= 8 && Buffer.byteLength(password) <= 72,
       'Use 8–72 bytes for the password',
     )
-    const id = await update((s) => {
-      let u = s.users.find((x) => x.name.toLowerCase() === name.toLowerCase())
-      if (signup) {
-        check(!u, 'Name already taken')
-        check(['rider', 'driver'].includes(role))
-        u = {
-          id: s.users.length + 1,
-          name,
-          role,
-          hash: bcrypt.hashSync(password, 10),
-          at: 2,
-          rating: 5,
-          online: false,
-          bot: false,
-        }
-        s.users.push(u)
-      } else
-        check(
-          u?.hash && bcrypt.compareSync(password, u.hash),
-          'Name or password incorrect. New here? Choose Create an account.',
-        )
-      return u.id
-    })
-    res.json({ token: jwt.sign({ id }, key, { expiresIn: '12h' }) })
+    let state
+    if (signup) {
+      check(['rider', 'driver'].includes(role))
+      const hash = await bcrypt.hash(password, 10)
+      state = await update((s) => {
+        check(!s.users.some(x => x.name.toLowerCase() === name.toLowerCase()), 'Name already taken')
+        const id = (s.users.at(-1)?.id ?? 0) + 1
+        s.users.push({ id, name, role, hash, at: 2, rating: 5, online: false, bot: false })
+        return dashboard(s, id)
+      }, { create: true, name })
+    } else {
+      const user = await credentials(name)
+      check(user?.hash && await bcrypt.compare(password, user.hash),
+        'Name or password incorrect. New here? Choose Create an account.')
+      state = dashboard(await read({ uid: user.id }), user.id)
+    }
+    res.json({ state, token: jwt.sign({ id: state.user.id }, key, { expiresIn: '12h' }) })
   })
 }

@@ -1,4 +1,5 @@
-const { read, update, check, active, places, ready, distributed } = require('../shared/context')
+const dashboard = require('../shared/dashboard')
+const { read, update, check, active, places, pending, demand, distributed } = require('../shared/context')
 const { match, recordPayment } = require('../shared/rules')
 const report = require('../shared/report')
 module.exports = async function ({ post, get, notify }) {
@@ -16,16 +17,27 @@ module.exports = async function ({ post, get, notify }) {
     }
   }
   async function tickOnce() {
-    const { rides } = await read()
-    if (!rides.some(active)) return
-
-    if (distributed && !rides.some((r) => active(r) && r.status !== 'Searching')) return
+    const rides = await pending()
+    let delay = 30000
+    for (const r of rides) {
+      if (r.status === 'Searching') {
+        if (!distributed) delay = Math.min(delay, 5000)
+        continue
+      }
+      if (!r.demo && r.status !== 'Offered') continue
+      const duration = r.demo ? (r.status === 'Riding' ? 18000 : 6000) : 60000
+      delay = Math.min(delay, Number(r.changed) + duration + 1 - Date.now())
+    }
+    if (delay > 0 && (distributed || !rides.some(r => r.status === 'Searching'))) return delay
     let changed = false
     await update((s) => {
       for (const r of s.rides.filter(active)) {
         const elapsed = Date.now() - r.time
         if (r.status === 'Searching') {
-          if (!distributed) match(s, r)
+          if (!distributed) {
+            match(s, r)
+            if (r.driver) changed = true
+          }
         } else if (r.demo && elapsed > (r.status === 'Riding' ? 18000 : 6000)) {
           advance(s, r)
           changed = true
@@ -35,40 +47,12 @@ module.exports = async function ({ post, get, notify }) {
           match(s, r)
         }
       }
-    })
+    }, { active: true })
     if (changed) notify()
+    return changed ? 50 : Math.max(delay, 500)
   }
-  let busy = false
-  const tick = setInterval(async () => {
-    if (busy) return
-    busy = true
-    try {
-      await ready
-      await tickOnce()
-    } catch (e) {
-      report(e)
-    } finally {
-      busy = false
-    }
-  }, 1000)
-  tick.unref()
   get('/api/state', async (req, res) => {
-    const s = await read(),
-      { hash, ...user } = s.users.find((u) => u.id === req.uid)
-    const rides = s.rides
-      .filter((r) => [r.rider, r.driver].includes(user.id))
-      .map((r) => ({
-        ...r,
-        driverName: s.users.find((u) => u.id === r.driver)?.name,
-        riderName: s.users.find((u) => u.id === r.rider).name,
-      }))
-    res.json({
-      now: Date.now(),
-      user,
-      places,
-      rides,
-      drivers: s.users.filter((u) => u.online).map((u) => ({ at: u.at, bot: u.bot })),
-    })
+    res.json(dashboard(await read({ uid: req.uid }), req.uid))
   })
   const fares = require('./fares')
   post('/api/quote', async (req, res) => {
@@ -78,8 +62,11 @@ module.exports = async function ({ post, get, notify }) {
         from !== to &&
         typeof demo === 'boolean',
     )
-    const road = await fares.route(places[from], places[to])
-    res.json(fares.issue(req.uid, from, to, demo, road, await read()))
+    const [road, counts] = await Promise.all([
+      require('../shared/timing').measure('route', () => fares.route(places[from], places[to])),
+      demand(demo),
+    ])
+    res.json(fares.issue(req.uid, from, to, demo, road, counts))
   })
   post('/api/action', async (req, res) => {
     const { action, from, to, demo, id } = req.body
@@ -98,7 +85,7 @@ module.exports = async function ({ post, get, notify }) {
         check(pricing, 'Quote expired or changed. Refresh the fare and try again.')
         pricing.method = method
         const t = {
-          id: s.rides.length + 1,
+          id: s.nextId,
           rider: u.id,
           from,
           to,
@@ -126,8 +113,9 @@ module.exports = async function ({ post, get, notify }) {
           }
         }
       }
-    })
+    }, { active: true, actor: req.uid, booking: action === 'book' })
     notify()
     res.json({ ok: true })
   })
+  return require('../shared/schedule')(tickOnce)
 }

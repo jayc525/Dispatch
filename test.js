@@ -32,16 +32,27 @@ test('guest, matching, permissions, dispatch and completion', async (t) => {
       body: JSON.stringify(data),
     })
     const body = await res.json()
+    if (path === '/api/quote' && res.ok) {
+      assert.match(res.headers.get('server-timing'), /route;dur=[0-9]+/)
+      assert.match(res.headers.get('server-timing'), /db;dur=[0-9]+/)
+    }
     assert.equal(res.status, status, JSON.stringify(body))
     return body
   }
   const full = { name: '  Test   Rider ', password: require('crypto').randomUUID(), role: 'rider' }
-  await call('/auth', null, { ...full, signup: true })
+  const signup = await call('/auth', null, { ...full, signup: true })
+  assert.equal(signup.state.user.name, 'Test Rider')
+  assert.ok(!('hash' in signup.state.user))
+  await call('/auth', null, { ...full, password: 'incorrect' }, 400)
   const login = await call('/auth', null, { ...full, name: 'test rider' })
-  assert.equal((await call('/api/state', login.token)).user.name, 'Test Rider')
+  assert.equal(login.state.user.name, 'Test Rider')
+  assert.deepEqual(login.state.user, (await call('/api/state', login.token)).user)
   await call('/auth', null, { ...full, name: 'Test Rider', signup: true }, 400)
   await call('/auth', null, { ...full, name: 'Guest 99', signup: true }, 400)
-  const guest = (await call('/guest', null, {})).token
+  const { token: guest, state: initial } = await call('/guest', null, {})
+  assert.match(initial.user.name, /^Guest [0-9]+$/)
+  assert.deepEqual(initial.rides, [])
+  assert.equal(initial.user.id, (await call('/api/state', guest)).user.id)
   const act = (token, action, extra = {}, status) =>
     call('/api/action', token, { action, ...extra }, status)
   const state = (token) => call('/api/state', token)
@@ -77,6 +88,7 @@ test('guest, matching, permissions, dispatch and completion', async (t) => {
       headers: { Authorization: 'Bearer ' + guest },
     })
     assert.equal(result.headers.get('cache-control'), 'no-store')
+    assert.match(result.headers.get('server-timing'), /^dispatch;dur=[0-9.]+, db;dur=[0-9]+$/)
     assert.ok(!('hash' in (await result.json()).user))
   })
   await act(driver, 'location', { from: 2, online: true })
@@ -105,6 +117,10 @@ test('guest, matching, permissions, dispatch and completion', async (t) => {
   assert.equal(first.ref, second.ref)
   const paid = (await state(guest)).rides[0]
   assert.equal(paid.fare, estimate.fare)
+  assert.deepEqual((await state(login.token)).rides, [])
+  const driverLogin = await call('/auth', null, auth)
+  assert.equal(driverLogin.state.rides[0].riderName, initial.user.name)
+  assert.equal(driverLogin.state.rides[0].payments.length, 2)
   assert.equal(paid.paid, true)
   await t.test('operator access and paid fare totals', async () => {
     await call('/admin/summary', guest, undefined, 403)
@@ -259,7 +275,7 @@ test('theme uses system defaults, manual overrides and storage events', () => {
   let saved
   const browser = {
     document: { documentElement: { dataset } },
-    window: { addEventListener: (key, fn) => (events[key] = fn), dispatchEvent() {} },
+    window: { addEventListener: (key, fn) => (events[key] = fn), dispatchEvent() { } },
     matchMedia: () => prefs,
     localStorage: { getItem: () => saved },
     Event,
@@ -267,11 +283,62 @@ test('theme uses system defaults, manual overrides and storage events', () => {
   vm.runInNewContext(source, browser)
   assert.equal(dataset.theme, 'dark')
   saved = 'light'
-  events.storage({key:'dispatch-theme'})
+  events.storage({ key: 'dispatch-theme' })
   assert.equal(dataset.theme, 'light')
   events.change()
   assert.equal(dataset.theme, 'light')
   browser.localStorage.getItem = () => { throw Error('blocked') }
   events.change()
   assert.equal(dataset.theme, 'dark')
+})
+test('environment settings reject invalid ports and missing Neon configuration', () => {
+  const { validate } = require('./environment/config')
+  assert.doesNotThrow(() => validate({ DISPATCH_ENGINE: 'sqlite', PORT: '' }))
+  assert.throws(() => validate({ PORT: '66000' }), /PORT/)
+  assert.throws(() => validate({ DISPATCH_STACK: 'yes' }), /DISPATCH_STACK/)
+  assert.throws(() => validate({ DISPATCH_ENGINE: 'postgres' }), /DISPATCH_DATABASE_URL/)
+  assert.doesNotThrow(() => validate({
+    DISPATCH_ENGINE: 'postgres',
+    DISPATCH_DATABASE_URL: 'postgresql://demo@example.neon.tech/demo?sslmode=require',
+    DISPATCH_STACK: '1',
+    PORT: '4142'
+  }))
+})
+
+test('Kafka startup skips existing topics and creates missing ones', async () => {
+  const { ensureTopic } = require('./backend/matching-service/matching')
+  const created = []
+  let disconnected = 0
+  const admin = {
+    async connect() {},
+    async disconnect() { disconnected++ },
+    async listTopics() { return ['dispatch.search.local'] },
+    async createTopics({ topics }) { created.push(...topics) },
+  }
+  await ensureTopic(admin, 'dispatch.search.local')
+  assert.equal(created.length, 0)
+  await ensureTopic(admin, 'dispatch.search.smoke')
+  assert.deepEqual(created, [{ topic: 'dispatch.search.smoke', numPartitions: 1, replicationFactor: 1 }])
+  admin.createTopics = async () => { throw new Error('creation denied') }
+  await assert.rejects(ensureTopic(admin, 'dispatch.search.smoke'), /creation denied/)
+  assert.equal(disconnected, 3)
+})
+
+test('concurrent road requests share one lookup and reuse its result', async (t) => {
+  const { route } = require('./backend/ride-service/fares')
+  const request = t.mock.method(globalThis, 'fetch', async () => ({
+    ok: true,
+    json: async () => ({ routes: [{ distance: 4200, duration: 300,
+      geometry: { coordinates: [[77, 23], [77.04, 23]] } }] }),
+  }))
+  const a = ['A', 23, 77], b = ['B', 23, 77.04]
+  const roads = await Promise.all([route(a, b), route(a, b)])
+  assert.equal(roads[0].km, 4.2)
+  assert.deepEqual(await route(a, b), roads[1])
+  assert.equal(request.mock.callCount(), 1)
+  request.mock.mockImplementation(async () => { throw Error('offline') })
+  const fallback = await route(b, a)
+  assert.equal(fallback.points, null)
+  assert.ok(fallback.km > 0)
+  assert.equal(request.mock.callCount(), 2)
 })
