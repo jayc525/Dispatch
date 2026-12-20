@@ -209,6 +209,19 @@ module.exports = (initial) => {
     },
     pending: () => query(`SELECT id,status,demo,changed FROM rides WHERE ${active}`),
     searching: () => query("SELECT id,status FROM rides WHERE status='Searching'"),
+    saveQuote: async (uid, q) => {
+      await ready
+      return transaction((db) =>
+        db.run(
+          `INSERT INTO dispatch_quotes(uid, quote_id, details, expires) VALUES(?,?,?,?)
+           ON CONFLICT(uid) DO UPDATE SET quote_id=excluded.quote_id, details=excluded.details, expires=excluded.expires`,
+          uid,
+          q.id,
+          JSON.stringify(q),
+          q.expires,
+        ),
+      )
+    },
     read: async (scope) => {
       await ready
       return load({ all: query }, scope)
@@ -220,13 +233,25 @@ module.exports = (initial) => {
         const previous = {}
         for (const u of state.users) previous[u.id] = JSON.stringify(u)
         for (const r of state.rides) previous['r' + r.id] = JSON.stringify(r)
+        if (scope?.quoteUid && scope?.quoteId) {
+          const [row] = await db.all(
+            'SELECT quote_id, details, expires FROM dispatch_quotes WHERE uid=?',
+            scope.quoteUid,
+          )
+          if (row && row.quote_id === scope.quoteId && Number(row.expires) > Date.now()) {
+            state.dbQuote = JSON.parse(row.details)
+          }
+        }
         const result = fn(state)
         await save(db, state, previous)
+        if (state.redeemedQuote && scope?.quoteUid) {
+          await db.run('DELETE FROM dispatch_quotes WHERE uid=?', scope.quoteUid)
+        }
         return result
       })
     },
   }
-  for (const name of ['read', 'update', 'demand', 'credentials']) {
+  for (const name of ['read', 'update', 'demand', 'credentials', 'saveQuote']) {
     const run = store[name]
     store[name] = (...args) => require('./timing').measure('db', () => run(...args))
   }

@@ -23,6 +23,10 @@ CREATE TABLE IF NOT EXISTS payment_attempts (
 );
 CREATE UNIQUE INDEX IF NOT EXISTS single_payment ON payment_attempts(ride_id) WHERE outcome='Paid';
 
+CREATE TABLE IF NOT EXISTS dispatch_quotes (
+ uid INTEGER PRIMARY KEY REFERENCES users(id), quote_id TEXT NOT NULL, details TEXT NOT NULL, expires BIGINT NOT NULL
+);
+
 CREATE INDEX IF NOT EXISTS dispatch_user_lookup ON users (LOWER(name));
 CREATE INDEX IF NOT EXISTS dispatch_rider_history ON rides (rider);
 CREATE INDEX IF NOT EXISTS dispatch_driver_history ON rides (driver);

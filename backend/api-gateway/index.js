@@ -4,7 +4,11 @@ const { fork } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
 const random = () => require('node:crypto').randomBytes(32).toString('hex')
-const key = random()
+const serverless = process.env.VERCEL === '1'
+const secretSeed = process.env.JWT_SECRET || (serverless ? process.env.DISPATCH_DATABASE_URL : '')
+const derive = (label) =>
+  require('node:crypto').createHmac('sha256', secretSeed).update(label).digest('hex')
+const key = process.env.JWT_SECRET || (secretSeed ? derive('dispatch-jwt') : random())
 const app = express()
 const stack = process.env.DISPATCH_STACK === '1'
 const sockets = stack || process.env.DISPATCH_SOCKET === '1'
@@ -12,12 +16,23 @@ const pg = process.env.DISPATCH_ENGINE === 'postgres'
 const temporary = !pg && process.env.DISPATCH_DB === ':memory:'
 const dir = temporary ? fs.mkdtempSync(path.join(require('node:os').tmpdir(), 'dispatch-')) : null
 const children = new Map()
+const handlers = new Map()
+const loaders = serverless
+  ? {
+      auth: () => require('../auth-service'),
+      ride: () => require('../ride-service'),
+      location: () => require('../location-service'),
+      payment: () => require('../payment-service'),
+      matching: () => require('../matching-service'),
+      notification: () => require('../notification-service'),
+    }
+  : null
 const names = ['auth', 'ride', 'location', 'payment', 'matching', 'notification']
 let io,
   closing = false,
   started = false
 const failures = new Map()
-const adminKey = random()
+const adminKey = process.env.ADMIN_KEY || (secretSeed ? derive('dispatch-admin') : random())
 app.adminPath = '/admin#' + adminKey
 function recover(name) {
   if (!started || closing) return
@@ -40,7 +55,28 @@ function recover(name) {
   }, delay)
 }
 const unavailable = () => Object.assign(Error('Service unavailable'), { status: 503 })
-function call(name, route, body = {}, uid, method = 'POST', metrics) {
+async function call(name, route, body = {}, uid, method = 'POST', metrics) {
+  if (serverless) {
+    const service = handlers.get(name)
+    if (!service?.ready) throw unavailable()
+    if (route === 'ping') return process.pid
+    const fn = service.routes.get(method + route)
+    if (!fn) throw Error('Unknown route')
+    const timings = {}
+    let output
+    try {
+      await require('../shared/timing').requests.run(timings, () =>
+        fn({ body, uid }, { json: (data) => { output = data } }),
+      )
+    } catch (e) {
+      if (metrics) Object.assign(metrics, timings)
+      if (e.status) throw e
+      if (name !== 'notification') require('../shared/report')(e)
+      throw Object.assign(Error('Service error'), { status: 500 })
+    }
+    if (metrics) Object.assign(metrics, timings)
+    return output
+  }
   const worker = children.get(name)
   if (!worker?.ready) return Promise.reject(unavailable())
   return new Promise((resolve, reject) => {
@@ -68,7 +104,20 @@ async function refresh() {
     console.warn('Notifications unavailable')
   }
 }
-function spawn(name) {
+async function spawn(name) {
+  if (serverless) {
+    const routes = new Map()
+    const register = (verb) => (route, handler) => routes.set(verb + route, handler)
+    if (name !== 'notification') await require('../shared/context').ready
+    await loaders[name]()({
+      post: register('POST'),
+      get: register('GET'),
+      notify: () => {},
+      key: ['auth', 'notification'].includes(name) ? key : null,
+    })
+    handlers.set(name, { routes, ready: true })
+    return
+  }
   return new Promise((resolve, reject) => {
     const env = { ...process.env }
     if (dir) {
@@ -128,6 +177,7 @@ app.shutdown = async () => {
 }
 const wrap = (fn) => (req, res, next) => fn(req, res).catch(next)
 app.disable('x-powered-by')
+app.use((req, res, next) => app.ready.then(() => next(), next))
 app.use((req, res, next) => {
   const start = performance.now()
   const writeHead = res.writeHead

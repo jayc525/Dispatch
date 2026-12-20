@@ -1,3 +1,4 @@
+const express = require('express')
 if (require.main === module && process.env.DISPATCH_SMOKE !== '1') {
   try {
     require('./environment/config').load()

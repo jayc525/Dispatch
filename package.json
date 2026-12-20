@@ -2,6 +2,7 @@
   "name": "dispatch-node",
   "private": true,
   "scripts": {
+    "build": "prisma generate --schema schema.prisma && node build.js",
     "start": "node build.js && node server.js",
     "test": "node --test test.js",
     "dev": "npm start",
@@ -25,5 +26,8 @@
     "socket.io": "^4.8.4",
     "socket.io-client": "^4.8.4",
     "swagger-ui-dist": "^5.36.0"
+  },
+  "engines": {
+    "node": "22.x"
   }
 }

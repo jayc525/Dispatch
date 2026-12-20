@@ -1,7 +1,8 @@
 const dashboard = require('../shared/dashboard')
-const { read, update, check, active, places, pending, demand, distributed } = require('../shared/context')
+const { read, update, check, active, places, pending, demand, distributed, saveQuote } = require('../shared/context')
 const { match, recordPayment } = require('../shared/rules')
 const report = require('../shared/report')
+const serverless = process.env.VERCEL === '1'
 module.exports = async function ({ post, get, notify }) {
   get('/admin/summary', async (req, res) => res.json(require('./analytics')(await read(), places)))
   function advance(s, r) {
@@ -51,7 +52,13 @@ module.exports = async function ({ post, get, notify }) {
     if (changed) notify()
     return changed ? 50 : Math.max(delay, 500)
   }
+  let ticking = null
+  const reconcile = () => {
+    if (!ticking) ticking = tickOnce().catch(() => {}).finally(() => { ticking = null })
+    return ticking
+  }
   get('/api/state', async (req, res) => {
+    if (serverless) await reconcile()
     res.json(dashboard(await read({ uid: req.uid }), req.uid))
   })
   const fares = require('./fares')
@@ -66,7 +73,9 @@ module.exports = async function ({ post, get, notify }) {
       require('../shared/timing').measure('route', () => fares.route(places[from], places[to])),
       demand(demo),
     ])
-    res.json(fares.issue(req.uid, from, to, demo, road, counts))
+    const quote = fares.issue(req.uid, from, to, demo, road, counts)
+    if (serverless) await saveQuote(req.uid, quote)
+    res.json(quote)
   })
   post('/api/action', async (req, res) => {
     const { action, from, to, demo, id } = req.body
@@ -81,8 +90,18 @@ module.exports = async function ({ post, get, notify }) {
         )
         const method = req.body.method ?? 'cash'
         check(['cash', 'online'].includes(method))
-        const pricing = fares.redeem(req.uid, req.body)
+        let pricing
+        if (serverless) {
+          const q = s.dbQuote
+          if (q && q.id === req.body.quote && q.expires > Date.now() && q.from === from && q.to === to && q.demo === demo) {
+            pricing = q
+          }
+          fares.redeem(req.uid, req.body)
+        } else {
+          pricing = fares.redeem(req.uid, req.body)
+        }
         check(pricing, 'Quote expired or changed. Refresh the fare and try again.')
+        s.redeemedQuote = true
         pricing.method = method
         const t = {
           id: s.nextId,
@@ -113,9 +132,15 @@ module.exports = async function ({ post, get, notify }) {
           }
         }
       }
-    }, { active: true, actor: req.uid, booking: action === 'book' })
+    }, {
+      active: true,
+      actor: req.uid,
+      booking: action === 'book',
+      quoteUid: action === 'book' && serverless ? req.uid : undefined,
+      quoteId: action === 'book' && serverless ? req.body.quote : undefined,
+    })
     notify()
     res.json({ ok: true })
   })
-  return require('../shared/schedule')(tickOnce)
+  return serverless ? reconcile : require('../shared/schedule')(tickOnce)
 }

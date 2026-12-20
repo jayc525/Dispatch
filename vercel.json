@@ -1,0 +1,16 @@
+{
+  "$schema": "https://openapi.vercel.sh/vercel.json",
+  "framework": "express",
+  "buildCommand": "npm run build",
+  "rewrites": [
+    {
+      "source": "/admin",
+      "destination": "/index.html"
+    }
+  ],
+  "functions": {
+    "server.js": {
+      "includeFiles": "{schema.sql,public/index.html,node_modules/swagger-ui-dist/**}"
+    }
+  }
+}
