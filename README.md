@@ -14,14 +14,17 @@
 ![Redis](https://img.shields.io/badge/Redis-7.4-bc3027?style=flat-square&logo=redis&logoColor=white)
 ![Kafka](https://img.shields.io/badge/Kafka-3.9.1-232323?style=flat-square&logo=apachekafka)
 ![Docker](https://img.shields.io/badge/Docker-Compose-126acf?style=flat-square&logo=docker&logoColor=white)
+[![Vercel](https://img.shields.io/badge/Vercel-Live-000000?style=flat-square&logo=vercel&logoColor=white)](https://dispatch-five-dun.vercel.app)
 
-[Preview](#application-preview) · [Architecture](#architecture) · [Setup](#getting-started) · [API](#api-reference) · [Matching](#driver-matching-and-locking)
+[Live App](https://dispatch-five-dun.vercel.app) · [Preview](#application-preview) · [Architecture](#architecture) · [Setup](#getting-started) · [API](#api-reference) · [Matching](#driver-matching-and-locking)
 
 </div>
 
 ---
 
 ## What is Dispatch?
+
+> **Live deployment:** [https://dispatch-five-dun.vercel.app](https://dispatch-five-dun.vercel.app) ([API docs](https://dispatch-five-dun.vercel.app/docs) · [Health check](https://dispatch-five-dun.vercel.app/health))
 
 Dispatch is a local ride-hailing simulator with eight Bhopal stops. A rider chooses a route, gets a time-limited fare and can follow the trip through pickup, travel and payment. A driver can set availability, accept or decline offers and review earnings.
 
