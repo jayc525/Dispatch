@@ -95,15 +95,6 @@ async function call(name, route, body = {}, uid, method = 'POST', metrics) {
     })
   })
 }
-async function refresh() {
-  if (!io) return
-  try {
-    const ids = await call('notification', 'refresh')
-    for (const id of ids) io.to(id).emit('refresh')
-  } catch {
-    console.warn('Notifications unavailable')
-  }
-}
 async function spawn(name) {
   if (serverless) {
     const routes = new Map()
@@ -147,7 +138,7 @@ async function spawn(name) {
           const target = children.get(service)
           if (target?.ready && target.child.connected) target.child.send({ wake: true }, () => {})
         }
-        refresh()
+        if (io && msg.users?.length) io.to(msg.users.map(id => 'user:' + id)).emit('refresh')
         return
       }
       const err = msg.error ? Object.assign(Error(msg.error), { status: msg.status }) : null
@@ -209,7 +200,7 @@ app.get(
   wrap(async (req, res) => {
     res.set('Cache-Control', 'no-store')
     if (req.get('authorization') !== 'Bearer ' + adminKey)
-      return res.status(403).json({ error: 'Open the private dashboard link printed at startup.' })
+      return res.status(403).json({ error: 'Use your private dashboard link to sign in.' })
     res.json(await call('ride', '/admin/summary', {}, null, 'GET'))
   }),
 )
@@ -247,7 +238,8 @@ function forward(name, route) {
   return wrap(async (req, res) => {
     const target = route === '/api/action' && req.body?.action === 'location' ? 'location' : name
     res.locals.metrics = {}
-    res.json(await call(target, route, req.body, req.uid, req.method, res.locals.metrics))
+    const body = route === '/api/state' ? { before: req.query.before } : req.body
+    res.json(await call(target, route, body, req.uid, req.method, res.locals.metrics))
   })
 }
 for (const route of ['/guest', '/auth']) app.post(route, forward('auth', route))
@@ -272,14 +264,18 @@ app.attach = (server) => {
   io = new (require('socket.io').Server)(server)
   io.use(async (socket, next) => {
     try {
-      await call('notification', 'subscribe', { id: socket.id, token: socket.handshake.auth.token })
-      socket.once('disconnect', () =>
-        call('notification', 'unsubscribe', { id: socket.id }).catch(() => {}),
-      )
+      const { id, expires } = await call('notification', 'subscribe', { token: socket.handshake.auth.token })
+      socket.data.uid = id
+      socket.data.expires = expires
       next()
     } catch {
       next(Error('Sign in required'))
     }
+  })
+  io.on('connection', socket => {
+    socket.join('user:' + socket.data.uid)
+    const timer = setTimeout(() => socket.disconnect(true), Math.max(0, socket.data.expires - Date.now()))
+    socket.once('disconnect', () => clearTimeout(timer))
   })
   console.log(stack ? 'Redis + Kafka + Socket.IO enabled' : 'Socket.IO enabled')
 }

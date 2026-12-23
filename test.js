@@ -4,6 +4,7 @@ process.env.DISPATCH_ENGINE = 'sqlite'
 process.env.DISPATCH_DB = ':memory:'
 const test = require('node:test')
 const assert = require('node:assert/strict')
+process.env.JWT_SECRET = require('node:crypto').randomUUID()
 const app = require('./server')
 test('guest, matching, permissions, dispatch and completion', async (t) => {
   await app.ready
@@ -39,6 +40,8 @@ test('guest, matching, permissions, dispatch and completion', async (t) => {
     assert.equal(res.status, status, JSON.stringify(body))
     return body
   }
+  const missing = require('jsonwebtoken').sign({ id: 999999 }, process.env.JWT_SECRET)
+  await call('/api/state', missing, undefined, 401)
   const full = { name: '  Test   Rider ', password: require('crypto').randomUUID(), role: 'rider' }
   const signup = await call('/auth', null, { ...full, signup: true })
   assert.equal(signup.state.user.name, 'Test Rider')
@@ -62,6 +65,12 @@ test('guest, matching, permissions, dispatch and completion', async (t) => {
   })
   t.after(() => socket.disconnect())
   await require('events').once(socket, 'connect', { signal: AbortSignal.timeout(5000) })
+  const other = require('socket.io-client').io(base, { auth: { token: login.token }, reconnection: false })
+  t.after(() => other.disconnect())
+  await require('events').once(other, 'connect', { signal: AbortSignal.timeout(5000) })
+  let unrelated = 0
+  other.on('refresh', () => unrelated++)
+  await call('/api/state?before=-2', guest, undefined, 400)
   const signal = require('events').once(socket, 'refresh', { signal: AbortSignal.timeout(5000) })
   const trip = { from: 2, to: 4, demo: true }
   const offer = await call('/api/quote', guest, trip)
@@ -134,6 +143,43 @@ test('guest, matching, permissions, dispatch and completion', async (t) => {
     assert.equal(stats.online, 5)
     assert.equal(JSON.stringify(stats).includes('LocalDriver'), false)
   })
+  await t.test('riders can cancel manual trips in progress and rebook', async () => {
+    const book = async () => {
+      const quote = await call('/api/quote', guest, online)
+      await act(guest, 'book', { ...online, quote: quote.id })
+      return (await state(guest)).rides[0]
+    }
+    const { id } = await book()
+    for (const action of ['Offered', 'Accepted', 'Arrived'])
+      await act(driver, action, { id })
+    assert.equal((await state(guest)).rides[0].status, 'Riding')
+    await act(driver, 'cancel', { id }, 400)
+    await act(guest, 'cancel', { id })
+    assert.equal((await state(driver)).rides[0].status, 'Cancelled')
+    const next = await book()
+    assert.equal(next.status, 'Offered')
+    await act(guest, 'cancel', { id: next.id })
+  })
+  await t.test('unrelated sockets stay quiet and history respects the cursor', async () => {
+    assert.equal(unrelated, 0)
+    const older = await call('/api/state?before=3', guest)
+    assert.deepEqual(older.rides.map(r => r.id), [2, 1])
+    assert.equal(older.nextBefore, null)
+  })
+  await t.test('concurrent guests book distinct rides without sharing a driver', async () => {
+    const guests = await Promise.all(Array.from({ length: 8 }, () => call('/guest', null, {})))
+    assert.equal(new Set(guests.map(g => g.state.user.id)).size, guests.length)
+    const trips = await Promise.all(guests.map(async ({ token }) => {
+      const quote = await call('/api/quote', token, trip)
+      await act(token, 'book', { ...trip, quote: quote.id })
+      return (await state(token)).rides[0]
+    }))
+    assert.equal(new Set(trips.map(r => r.id)).size, guests.length)
+    const assigned = trips.map(r => r.driver).filter(Boolean)
+    assert.equal(assigned.length, 4)
+    assert.equal(new Set(assigned).size, assigned.length)
+    await Promise.all(guests.map(({ token }, i) => act(token, 'cancel', { id: trips[i].id })))
+  })
   await t.test('documentation and malformed request handling', async () => {
     const doc = await call('/openapi.json')
     assert.equal(Object.keys(doc.paths).length, 8)
@@ -163,6 +209,60 @@ test('guest, matching, permissions, dispatch and completion', async (t) => {
     paid.payments.map((x) => x.outcome),
     ['Failed', 'Paid'],
   )
+})
+
+test('unmatched searches expire even after retries', () => {
+  const { match } = require('./backend/shared/rules')
+  const s = { users: [], rides: [] }
+  const start = Date.now() - 30000
+  const ride = { status: 'Searching', time: start }
+  match(s, ride)
+  assert.equal(ride.time, start)
+  assert.equal(ride.status, 'Searching')
+  ride.time = Date.now() - 120000
+  match(s, ride)
+  assert.equal(ride.status, 'Cancelled')
+})
+
+test('bounded history preserves checkout, active routes and lifetime earnings', async t => {
+  delete require.cache[require.resolve('./backend/shared/database')]
+  const dashboard = require('./backend/shared/dashboard')
+  const points = Array.from({ length: 150 }, (_, i) => [23.123456 + i / 10000, 77.123456])
+  const rides = Array.from({ length: 20 }, (_, i) => ({
+    rider: 1, driver: 2, from: 0, to: 1, fare: 100, created: Date.now(), time: Date.now(),
+    status: i === 19 ? 'Cancelled' : 'Completed', demo: false, paid: i > 0 && i < 19,
+    skipped: [], pricing: { method: 'online', road: { km: 3, points } },
+  }))
+  const store = require('./backend/shared/database')({
+    users: [{ id: 1, role: 'rider', name: 'A' }, { id: 2, role: 'driver', name: 'B', at: 1, online: true }],
+    rides,
+  })
+  await store.ready
+  const page = async (uid, before) => dashboard(await store.read({ uid, before }), uid)
+  const first = await page(1)
+  const bytes = obj => Buffer.byteLength(JSON.stringify(obj))
+  t.diagnostic('Full history ' + bytes(dashboard(await store.read(), 1)) + ' bytes, first page ' + bytes(first) + ' bytes')
+  assert.ok(bytes(first) < 10000)
+  assert.equal(first.rides.length, 10)
+  assert.equal(first.due.id, 1)
+  assert.equal(first.due.pricing.road.points, undefined)
+  assert.equal(first.nextBefore, 11)
+  await store.update(s => s.rides.push({ ...rides[0], id: undefined, status: 'Riding' }))
+  const second = await page(1, first.nextBefore)
+  assert.equal(second.nextBefore, null)
+  assert.equal(second.rides[0].pricing.road.points.length, 150)
+  const finished = [...first.rides, ...second.rides.slice(1)]
+  assert.equal(new Set(finished.map(r => r.id)).size, 20)
+  assert.ok(finished.every(r => !('points' in r.pricing.road)))
+  assert.equal((await page(2, 11)).earnings, 1800)
+  const summary = await store.summary([['Stop']])
+  assert.equal(summary.revenue, 1800)
+  assert.equal(summary.days.at(-1).count, 21)
+  assert.equal(summary.pickups[0].count, 21)
+  assert.equal(summary.unpaid, 1)
+  assert.equal(summary.active, 1)
+  assert.equal(summary.cancelled, 1)
+  await assert.rejects(store.createUser({ role: 'rider', name: 'a' }), /Name already taken/)
 })
 
 test('double booking rolls back without removing existing trip', async () => {

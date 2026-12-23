@@ -1,14 +1,11 @@
 const dashboard = require('../shared/dashboard')
-const { update, check, credentials, read } = require('../shared/context')
+const { createUser, check, credentials, read } = require('../shared/context')
 const bcrypt = require('bcryptjs')
 const jwt = require('jsonwebtoken')
 module.exports = async function ({ post, key }) {
   post('/guest', async (req, res) => {
-    const state = await update((s) => {
-      const id = (s.users.at(-1)?.id ?? 0) + 1
-      s.users.push({ id, name: 'Guest ' + id, role: 'rider' })
-      return dashboard(s, id)
-    }, { create: true })
+    const id = await createUser({ role: 'rider' })
+    const state = dashboard(await read({ uid: id }), id)
     res.json({ state, token: jwt.sign({ id: state.user.id }, key, { expiresIn: '12h' }) })
   })
   post('/auth', async (req, res) => {
@@ -28,12 +25,8 @@ module.exports = async function ({ post, key }) {
     if (signup) {
       check(['rider', 'driver'].includes(role))
       const hash = await bcrypt.hash(password, 10)
-      state = await update((s) => {
-        check(!s.users.some(x => x.name.toLowerCase() === name.toLowerCase()), 'Name already taken')
-        const id = (s.users.at(-1)?.id ?? 0) + 1
-        s.users.push({ id, name, role, hash, at: 2, rating: 5, online: false, bot: false })
-        return dashboard(s, id)
-      }, { create: true, name })
+      const id = await createUser({ name, role, hash, rating: 5 })
+      state = dashboard(await read({ uid: id }), id)
     } else {
       const user = await credentials(name)
       check(user?.hash && await bcrypt.compare(password, user.hash),

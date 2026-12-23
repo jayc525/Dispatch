@@ -27,7 +27,10 @@ CREATE TABLE IF NOT EXISTS dispatch_quotes (
  uid INTEGER PRIMARY KEY REFERENCES users(id), quote_id TEXT NOT NULL, details TEXT NOT NULL, expires BIGINT NOT NULL
 );
 
-CREATE INDEX IF NOT EXISTS dispatch_user_lookup ON users (LOWER(name));
+CREATE UNIQUE INDEX IF NOT EXISTS dispatch_unique_name ON users (LOWER(name));
+CREATE INDEX IF NOT EXISTS rider_page ON rides(rider,id DESC);
+CREATE INDEX IF NOT EXISTS driver_page ON rides(driver,id DESC);
+CREATE INDEX IF NOT EXISTS rider_due ON rides(rider,id DESC) WHERE status='Completed' AND paid=0;
 CREATE INDEX IF NOT EXISTS dispatch_rider_history ON rides (rider);
 CREATE INDEX IF NOT EXISTS dispatch_driver_history ON rides (driver);
 CREATE INDEX IF NOT EXISTS dispatch_pending ON rides (status,demo) WHERE status NOT IN ('Completed','Cancelled');

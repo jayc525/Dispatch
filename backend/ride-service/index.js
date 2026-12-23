@@ -1,10 +1,10 @@
 const dashboard = require('../shared/dashboard')
-const { read, update, check, active, places, pending, demand, distributed, saveQuote } = require('../shared/context')
-const { match, recordPayment } = require('../shared/rules')
+const { summary, read, update, check, active, places, pending, demand, distributed, saveQuote } = require('../shared/context')
+const { match, recordPayment, searchRemaining } = require('../shared/rules')
 const report = require('../shared/report')
 const serverless = process.env.VERCEL === '1'
 module.exports = async function ({ post, get, notify }) {
-  get('/admin/summary', async (req, res) => res.json(require('./analytics')(await read(), places)))
+  get('/admin/summary', async (req, res) => res.json(await summary(places)))
   function advance(s, r) {
     const d = s.users.find((u) => u.id === r.driver)
     r.status = { Offered: 'Accepted', Accepted: 'Arrived', Arrived: 'Riding', Riding: 'Completed' }[
@@ -23,6 +23,7 @@ module.exports = async function ({ post, get, notify }) {
     for (const r of rides) {
       if (r.status === 'Searching') {
         if (!distributed) delay = Math.min(delay, 5000)
+        delay = Math.min(delay, searchRemaining(r.changed))
         continue
       }
       if (!r.demo && r.status !== 'Offered') continue
@@ -35,9 +36,9 @@ module.exports = async function ({ post, get, notify }) {
       for (const r of s.rides.filter(active)) {
         const elapsed = Date.now() - r.time
         if (r.status === 'Searching') {
-          if (!distributed) {
+          if (!distributed || searchRemaining(r.time) <= 0) {
             match(s, r)
-            if (r.driver) changed = true
+            if (r.status !== 'Searching') changed = true
           }
         } else if (r.demo && elapsed > (r.status === 'Riding' ? 18000 : 6000)) {
           advance(s, r)
@@ -48,8 +49,7 @@ module.exports = async function ({ post, get, notify }) {
           match(s, r)
         }
       }
-    }, { active: true })
-    if (changed) notify()
+    }, { active: true, notify })
     return changed ? 50 : Math.max(delay, 500)
   }
   let ticking = null
@@ -59,7 +59,9 @@ module.exports = async function ({ post, get, notify }) {
   }
   get('/api/state', async (req, res) => {
     if (serverless) await reconcile()
-    res.json(dashboard(await read({ uid: req.uid }), req.uid))
+    const before = req.body.before == null ? undefined : Number(req.body.before)
+    check(before === undefined || (Number.isSafeInteger(before) && before > 0 && before <= 2147483647), 'Invalid history cursor')
+    res.json(dashboard(await read({ uid: req.uid, before }), req.uid))
   })
   const fares = require('./fares')
   post('/api/quote', async (req, res) => {
@@ -104,7 +106,6 @@ module.exports = async function ({ post, get, notify }) {
         s.redeemedQuote = true
         pricing.method = method
         const t = {
-          id: s.nextId,
           rider: u.id,
           from,
           to,
@@ -119,7 +120,7 @@ module.exports = async function ({ post, get, notify }) {
       } else {
         check(r && r.id === id, 'Ride is no longer active')
         if (action === 'cancel') {
-          check(r.rider === u.id && r.status !== 'Riding')
+          check(r.rider === u.id && (!r.demo || r.status !== 'Riding'))
           r.status = 'Cancelled'
         } else {
           check(r.driver === u.id)
@@ -135,11 +136,10 @@ module.exports = async function ({ post, get, notify }) {
     }, {
       active: true,
       actor: req.uid,
-      booking: action === 'book',
+      notify,
       quoteUid: action === 'book' && serverless ? req.uid : undefined,
       quoteId: action === 'book' && serverless ? req.body.quote : undefined,
     })
-    notify()
     res.json({ ok: true })
   })
   return serverless ? reconcile : require('../shared/schedule')(tickOnce)

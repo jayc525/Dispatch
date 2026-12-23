@@ -84,10 +84,17 @@ add(
     now: number,
     user: type('object'),
     rides: { type: 'array', items: type('object') },
+    nextBefore: { type: 'integer', nullable: true },
+    earnings: number,
+    due: { type: 'object', nullable: true },
     places: { type: 'array', items: { type: 'array', items: {} } },
     drivers: { type: 'array', items: type('object') },
   }),
 )
+spec.paths['/api/state'].get.parameters = [{
+  name: 'before', in: 'query', schema: { type: 'integer', minimum: 1 },
+  description: 'Use nextBefore for the next ten finished rides. Active trips and unpaid checkout remain available on every page.',
+}]
 add(
   '/api/quote',
   'post',

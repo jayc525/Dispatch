@@ -1,7 +1,9 @@
 const { places } = require('./context')
 
 module.exports = function dashboard(s, uid) {
-  const { hash, ...user } = s.users.find((u) => u.id === uid)
+  const account = s.users.find((u) => u.id === uid)
+  if (!account) throw Object.assign(new Error('Please sign in again'), { status: 401 })
+  const { hash, ...user } = account
   const rides = s.rides
     .filter((r) => [r.rider, r.driver].includes(user.id))
     .map((r) => ({
@@ -13,7 +15,10 @@ module.exports = function dashboard(s, uid) {
     now: Date.now(),
     user,
     places,
-    rides,
+    rides: rides.filter(r => r.id !== s.dueId || (r.id >= s.oldest && (!s.before || r.id < s.before) && s.oldest != null)),
+    due: rides.find(r => r.id === s.dueId) || null,
+    nextBefore: s.nextBefore ?? null,
+    earnings: s.earnings ?? 0,
     drivers: s.users.filter((u) => u.online).map((u) => ({ at: u.at, bot: u.bot })),
   }
 }

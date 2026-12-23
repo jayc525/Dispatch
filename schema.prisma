@@ -6,7 +6,7 @@ generator client {
   provider = "prisma-client-js"
 }
 model User {
-  id Int @id
+  id Int @id @default(autoincrement())
   name String @unique
   role String
   hash String?
@@ -21,7 +21,7 @@ model Location {
   @@map("locations")
 }
 model Ride {
-  id Int @id
+  id Int @id @default(autoincrement())
   rider Int
   driver Int?
   pickup Int

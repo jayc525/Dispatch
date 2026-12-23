@@ -6,9 +6,8 @@ module.exports = async function ({ notify }) {
       const ride = s.rides.find((r) => r.id === id && r.status === 'Searching')
       if (!ride) return false
       match(s, ride, uid)
-      return ride.driver === uid
-    }, { active: true })
-    if (assigned) notify()
+      return ride.driver === uid || ride.status === 'Cancelled'
+    }, { active: true, notify })
     return assigned
   }
 

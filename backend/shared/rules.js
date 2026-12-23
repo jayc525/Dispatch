@@ -1,5 +1,11 @@
 const { distance, active, distributed } = require('./context')
+const searchRemaining = (start) => Number(start) + 120000 - Date.now()
 function match(s, r, uid) {
+  if (r.status === 'Searching' && searchRemaining(r.time) <= 0) {
+    r.status = 'Cancelled'
+    r.time = Date.now()
+    return
+  }
   if (distributed && !uid) {
     r.driver = null
     r.origin = null
@@ -21,8 +27,8 @@ function match(s, r, uid) {
     .sort((a, b) => score(a) - score(b))[0]
   r.origin = d?.at
   r.driver = d?.id
+  if (d || r.status !== 'Searching') r.time = Date.now()
   r.status = d ? 'Offered' : 'Searching'
-  r.time = Date.now()
 }
 function recordPayment(r, outcome) {
   const attempt = { ref: 'SIM-' + require('node:crypto').randomUUID(), outcome, time: Date.now() }
@@ -31,4 +37,4 @@ function recordPayment(r, outcome) {
   return attempt
 }
 
-module.exports = { match, recordPayment }
+module.exports = { match, recordPayment, searchRemaining }

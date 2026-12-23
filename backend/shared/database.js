@@ -16,7 +16,6 @@ if (pg) {
   query = (sql, ...args) => client.$queryRawUnsafe(bind(sql), ...args)
   transaction = (fn, readonly = false) =>
     client.$transaction(async (tx) => {
-      if (!readonly) await tx.$queryRawUnsafe('SELECT 1 AS locked FROM pg_advisory_xact_lock(4314141)')
       return fn({
         all: (sql, ...args) => tx.$queryRawUnsafe(bind(sql), ...args),
         run: (sql, ...args) => tx.$executeRawUnsafe(bind(sql), ...args),
@@ -48,19 +47,37 @@ if (pg) {
   }
 }
 
+const uniqueViolation = err => err.meta?.code === '23505' || /UNIQUE constraint failed/.test(err.message)
+const conflict = () => Object.assign(Error('Ride changed. Refresh and try again.'), { status: 409 })
 const active = "status NOT IN ('Completed','Cancelled')"
 async function load(db, scope = {}) {
   let where = '', args = [], usersWhere = '', userArgs = []
-  if (scope.create) {
-    usersWhere = 'WHERE locations.online=1 OR users.id=(SELECT MAX(id) FROM users) OR LOWER(users.name)=LOWER(?)'
-    userArgs = [scope.name || '']
-  } else if (scope.uid != null) {
-    where = 'WHERE rider=? OR driver=?'
-    args = [scope.uid, scope.uid]
+  let prefix = '', params = [], details = 'trip_prices.details'
+  const paged = scope.uid != null
+  if (paged) {
+    const uid = scope.uid
+    const before = scope.before ?? 2147483648
+    const method = pg ? "details::jsonb->>'method'" : "json_extract(details,'$.method')"
+    prefix = `WITH history AS (
+        SELECT id FROM rides WHERE (rider=? OR driver=?) AND id<? AND status IN ('Completed','Cancelled')
+        ORDER BY id DESC LIMIT 11
+      ), due AS (
+        SELECT id FROM rides JOIN trip_prices ON ride_id=id WHERE rider=? AND status='Completed'
+        AND paid=0 AND ${method}='online' ORDER BY id DESC LIMIT 1
+      ), selected AS (
+        SELECT id FROM history ORDER BY id DESC LIMIT 10
+      ), visible AS (
+        SELECT id FROM selected UNION SELECT id FROM due UNION
+        SELECT id FROM rides WHERE (rider=? OR driver=?) AND ${active}
+      )`
+    params = [uid, uid, before, uid, uid, uid]
+    where = 'WHERE rides.id IN (SELECT id FROM visible)'
     usersWhere = `WHERE users.id=? OR locations.online=1
-      OR users.id IN (SELECT driver FROM rides WHERE rider=?)
-      OR users.id IN (SELECT rider FROM rides WHERE driver=?)`
-    userArgs = [scope.uid, scope.uid, scope.uid]
+      OR users.id IN (SELECT driver FROM rides ${where})
+      OR users.id IN (SELECT rider FROM rides ${where})`
+    userArgs = [uid]
+    const compact = pg ? "CAST(details::jsonb #- '{road,points}' AS TEXT)" : "json_remove(details,'$.road.points')"
+    details = `CASE WHEN ${active} THEN details ELSE ${compact} END`
   } else if (scope.active) {
     where = 'WHERE ' + active
     usersWhere = "WHERE users.role='driver' OR users.id=?"
@@ -81,17 +98,20 @@ async function load(db, scope = {}) {
     const aggregate = pg ? 'CAST(json_agg(src) AS TEXT)' : `json_group_array(json_object(${fields}))`
     return `(SELECT ${aggregate} FROM (${sql}) AS src) AS ${name}`
   }
-  const history = !scope.create && !scope.active
-  const [snapshot] = await db.all(`SELECT
+  const history = !scope.active
+  const [snapshot] = await db.all(`${prefix} SELECT
     ${collection('users', !scope.payment && `SELECT users.id,users.name,users.role,users.bot,users.rating,
       locations.stop,locations.online FROM users LEFT JOIN locations ON users.id=locations.uid
       ${usersWhere} ORDER BY users.id`)},
     ${collection('attempts', history && `SELECT * FROM payment_attempts
       WHERE ride_id IN (SELECT id FROM rides ${where}) ORDER BY created_ms`)},
-    ${collection('rides', !scope.create && `SELECT rides.*,trip_prices.details FROM rides
+    ${collection('rides', `SELECT rides.*,${details} AS details FROM rides
       LEFT JOIN trip_prices ON rides.id=trip_prices.ride_id ${where} ORDER BY rides.id DESC`)},
-    ${scope.booking ? '(SELECT MAX(id) FROM rides)' : 'NULL'} AS last_id`,
-    ...userArgs, ...(history ? args : []), ...args)
+    ${paged ? `(SELECT COUNT(*) FROM history) AS n,
+      (SELECT MIN(id) FROM selected) AS cursor_id,
+      (SELECT id FROM due) AS due_id,
+      (SELECT COALESCE(SUM(fare),0) FROM rides WHERE driver=? AND paid=1 AND status='Completed') AS earnings` : 'NULL AS earnings'}`,
+    ...params, ...userArgs, ...(history ? args : []), ...args, ...(paged ? [scope.uid] : []))
   const users = JSON.parse(snapshot.users || '[]')
   const attempts = JSON.parse(snapshot.attempts || '[]')
   const rides = JSON.parse(snapshot.rides || '[]')
@@ -103,7 +123,13 @@ async function load(db, scope = {}) {
       .push({ ref: row.ref, outcome: row.outcome, time: Number(row.created_ms) })
   }
   return {
-    ...(scope.booking ? { nextId: (snapshot.last_id || 0) + 1 } : {}),
+    ...(paged ? {
+      nextBefore: Number(snapshot.n) > 10 ? snapshot.cursor_id : null,
+      oldest: snapshot.cursor_id,
+      before: scope.before,
+      dueId: snapshot.due_id,
+      earnings: Number(snapshot.earnings),
+    } : {}),
     users: users.map(({ stop, online, bot, ...u }) => ({
       ...u,
       at: stop,
@@ -128,8 +154,10 @@ async function load(db, scope = {}) {
 }
 
 async function save(db, state, previous = {}) {
+  const recipients = new Set()
   const changed = (row) => previous[row.id] !== JSON.stringify(row)
   for (const u of state.users.filter(changed)) {
+    recipients.add(u.id)
     if (!previous[u.id]) await db.run(
       'INSERT INTO users VALUES(?,?,?,?,?,?) ON CONFLICT(id) DO NOTHING',
       u.id,
@@ -149,25 +177,36 @@ async function save(db, state, previous = {}) {
   }
   for (const r of state.rides) {
     if (previous['r' + r.id] === JSON.stringify(r)) continue
-    await db.run(
-      `INSERT INTO rides VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?)
-      ON CONFLICT(id) DO UPDATE SET driver=excluded.driver,origin=excluded.origin,
-      status=excluded.status,paid=excluded.paid,changed=excluded.changed,skipped=excluded.skipped`,
-      r.id,
-      r.rider,
-      r.driver ?? null,
-      r.from,
-      r.to,
-      r.origin ?? null,
-      r.fare,
-      r.status,
-      Number(r.demo),
-      Number(!!r.paid),
-      r.created,
-      r.time,
-      JSON.stringify(r.skipped),
-    )
+    recipients.add(r.rider)
+    if (r.driver) recipients.add(r.driver)
     const prior = previous['r' + r.id]
+    if (prior) {
+      const old = JSON.parse(prior)
+      if (old.driver) recipients.add(old.driver)
+      if (pg && r.driver && old.driver !== r.driver) {
+        const [location] = await db.all('SELECT online,stop FROM locations WHERE uid=? FOR UPDATE', r.driver)
+        if (!location?.online || location.stop !== r.origin) throw conflict()
+      }
+      const result = await db.run(
+        `UPDATE rides SET driver=?,origin=?,status=?,paid=?,changed=?,skipped=?
+         WHERE id=? AND status=? AND changed=? AND paid=? AND COALESCE(driver,0)=?`,
+        r.driver ?? null, r.origin ?? null, r.status, Number(!!r.paid), r.time, JSON.stringify(r.skipped),
+        r.id, old.status, old.time, Number(old.paid), old.driver ?? 0)
+      if ((result.changes ?? result) !== 1) throw conflict()
+    } else {
+      if (pg && r.driver) {
+        const [location] = await db.all('SELECT online,stop FROM locations WHERE uid=? FOR UPDATE', r.driver)
+        if (!location?.online || location.stop !== r.origin) throw conflict()
+      }
+      const values = [r.rider, r.driver ?? null, r.from, r.to, r.origin ?? null, r.fare, r.status,
+        Number(r.demo), Number(!!r.paid), r.created, r.time, JSON.stringify(r.skipped)]
+      const explicit = r.id != null
+      if (explicit) values.unshift(r.id)
+      const [row] = await db.all(
+        `INSERT INTO rides(${explicit ? 'id,' : ''}rider,driver,pickup,destination,origin,fare,status,demo,paid,created,changed,skipped)
+         VALUES(${values.map(() => '?').join(',')}) RETURNING id`, ...values)
+      r.id = row.id
+    }
     const count = prior ? JSON.parse(prior).payments?.length || 0 : 0
     for (const payment of (r.payments || []).slice(count)) {
       await db.run(
@@ -178,24 +217,58 @@ async function save(db, state, previous = {}) {
         payment.time,
       )
     }
-    if (r.pricing && !previous['r' + r.id])
+    if (r.pricing && !prior)
       await db.run('INSERT INTO trip_prices VALUES(?,?)', r.id, JSON.stringify(r.pricing))
   }
+  return [...recipients]
 }
 
 module.exports = (initial) => {
   const ready = transaction(async (db) => {
+    // Only schema initialization and seeding need serialization across workers.
+    if (pg) await db.all('SELECT 1 AS locked FROM pg_advisory_xact_lock(4314141)')
     for (const sql of schema
       .split(';')
       .map((x) => x.trim())
       .filter(Boolean))
       await db.run(sql)
-    if ((await db.all('SELECT id FROM users LIMIT 1')).length) return
-    const legacy = !pg && (await db.all("SELECT name FROM sqlite_master WHERE name='state'")).length
-    await save(db, legacy ? JSON.parse((await db.all('SELECT data FROM state'))[0].data) : initial)
+    if (!(await db.all('SELECT id FROM users LIMIT 1')).length) {
+      const legacy = !pg && (await db.all("SELECT name FROM sqlite_master WHERE name='state'")).length
+      await save(db, legacy ? JSON.parse((await db.all('SELECT data FROM state'))[0].data) : initial)
+    }
+    if (pg) {
+      for (const table of ['users', 'rides']) {
+        const [column] = await db.all(
+          "SELECT is_identity,column_default FROM information_schema.columns WHERE table_schema=current_schema() AND table_name=? AND column_name='id'", table)
+        if (column.is_identity === 'NO' && column.column_default == null) {
+          const [row] = await db.all(`SELECT COALESCE(MAX(id),0) AS last FROM ${table}`)
+          await db.run(`ALTER TABLE ${table} ALTER COLUMN id ADD GENERATED BY DEFAULT AS IDENTITY (START WITH ${Number(row.last)+1})`)
+        }
+      }
+    }
   })
   const store = {
     ready,
+    async createUser(user) {
+      await ready
+      try {
+        return await transaction(async db => {
+          const [row] = await db.all(
+            'INSERT INTO users(name,role,hash,bot,rating) VALUES(?,?,?,0,?) RETURNING id',
+            user.name || require('node:crypto').randomUUID(), user.role, user.hash ?? null, user.rating ?? null)
+          if (!user.name) await db.run('UPDATE users SET name=? WHERE id=?', 'Guest ' + row.id, row.id)
+          if (user.role === 'driver') await db.run('INSERT INTO locations VALUES(?,2,0)', row.id)
+          return row.id
+        })
+      } catch (err) {
+        if (uniqueViolation(err)) throw Object.assign(Error('Name already taken'), { status: 400 })
+        throw err
+      }
+    },
+    async summary(places) {
+      await ready
+      return require('../ride-service/analytics')(query, places)
+    },
     async demand(demo) {
       const [row] = await query(`SELECT
         (SELECT COUNT(*) FROM rides WHERE ${active} AND demo=?) AS demand,
@@ -228,14 +301,18 @@ module.exports = (initial) => {
     },
     update: async (fn, scope) => {
       await ready
-      return transaction(async (db) => {
+      let recipients
+      const output = await transaction(async (db) => {
+        if (pg && scope?.location) await db.all('SELECT uid FROM locations WHERE uid=? FOR UPDATE', scope.actor)
+        if (pg && scope?.payment) await db.all('SELECT id FROM rides WHERE id=? FOR UPDATE', scope.payment)
+        if (pg && scope?.actor) await db.all('SELECT id FROM users WHERE id=? FOR UPDATE', scope.actor)
         const state = await load(db, scope)
         const previous = {}
         for (const u of state.users) previous[u.id] = JSON.stringify(u)
         for (const r of state.rides) previous['r' + r.id] = JSON.stringify(r)
         if (scope?.quoteUid && scope?.quoteId) {
           const [row] = await db.all(
-            'SELECT quote_id, details, expires FROM dispatch_quotes WHERE uid=?',
+            'SELECT quote_id, details, expires FROM dispatch_quotes WHERE uid=?' + (pg ? ' FOR UPDATE' : ''),
             scope.quoteUid,
           )
           if (row && row.quote_id === scope.quoteId && Number(row.expires) > Date.now()) {
@@ -243,12 +320,19 @@ module.exports = (initial) => {
           }
         }
         const result = fn(state)
-        await save(db, state, previous)
+        try {
+          recipients = await save(db, state, previous)
+        } catch (err) {
+          if (pg && uniqueViolation(err)) throw conflict()
+          throw err
+        }
         if (state.redeemedQuote && scope?.quoteUid) {
           await db.run('DELETE FROM dispatch_quotes WHERE uid=?', scope.quoteUid)
         }
         return result
       })
+      if (recipients.length) scope?.notify?.(recipients)
+      return output
     },
   }
   for (const name of ['read', 'update', 'demand', 'credentials', 'saveQuote']) {

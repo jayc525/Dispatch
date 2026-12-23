@@ -61,7 +61,7 @@ export function Checkout({ ride, p, send }) {
     </div>
   )
 }
-export function History({ rides, p }) {
+export function History({ rides, p, children }) {
   return (
     <aside>
       <h2>Rides and payments</h2>
@@ -99,6 +99,7 @@ export function History({ rides, p }) {
           </span>
         </div>
       ))}
+      {children}
     </aside>
   )
 }

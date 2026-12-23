@@ -2,7 +2,7 @@ const name = process.argv[2]
 let wake
 const routes = new Map()
 const register = (path) => (route, handler) => routes.set(path + route, handler)
-const notify = () => process.send({ event: 'refresh' })
+const notify = (users) => process.send({ event: 'refresh', users })
 const report = require('./report')
 process.on('disconnect', () => process.exit(0))
 process.on('message', async (message) => {

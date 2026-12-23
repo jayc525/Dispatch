@@ -10,8 +10,7 @@ module.exports = async function ({ post, notify }) {
       check(ride?.status === 'Completed' && ride.pricing?.method === 'online', 'No eligible ride')
       if (ride.paid) return ride.payments.find((x) => x.outcome === 'Paid')
       return recordPayment(ride, outcome)
-    }, { payment: id })
-    notify()
+    }, { payment: id, notify })
     res.json(result)
   })
 }

@@ -19,7 +19,7 @@ export default function Admin() {
         if (!live) return
         if (res.status === 403) {
           set(null)
-          warn('Open the private dashboard link in your Dispatch terminal.')
+          warn('Use your private dashboard link to sign in.')
           return
         }
         if (!res.ok) throw Error()

@@ -14,7 +14,9 @@ function App() {
   const [from, start] = useState(2),
     [to, end] = useState(4),
     [demo, simulate] = useState(true)
+  const pages = React.useRef([])
   function logout() {
+    pages.current = []
     sessionStorage.removeItem('dispatch')
     set(null)
   }
@@ -25,9 +27,13 @@ function App() {
       method: data ? 'POST' : 'GET',
       headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },
       body: JSON.stringify(data),
+    }).catch((error) => {
+      throw Error(error.name === 'TimeoutError'
+        ? 'Request timed out. Check your ride status before trying again.'
+        : 'Cannot reach Dispatch. Check your connection and try again.')
     })
     const body = await res.json().catch(() => {
-      throw Error('Unexpected server response. Open the Dispatch URL printed by npm start.')
+      throw Error('Dispatch is temporarily unavailable. Please try again.')
     })
     if (res.status === 401 && token === sessionStorage.dispatch) logout()
     if (!res.ok) throw Error(body.error || 'Request failed (' + res.status + ')')
@@ -36,15 +42,17 @@ function App() {
   const refreshing = React.useRef(null)
   async function refresh() {
     const token = sessionStorage.dispatch
-    if (!token || refreshing.current === token) return
-    refreshing.current = token
+    const page = pages.current
+    if (!token || (refreshing.current?.token === token && refreshing.current.page === page)) return
+    const request = { token, page }
+    refreshing.current = request
     try {
-      const s = await api('/api/state')
-      if (token === sessionStorage.dispatch) set(s)
+      const s = await api('/api/state' + (page.length ? '?before=' + page.at(-1) : ''))
+      if (token === sessionStorage.dispatch && page === pages.current) set(s)
     } catch (e) {
       if (token === sessionStorage.dispatch || !sessionStorage.dispatch) warn(e.message)
     } finally {
-      if (refreshing.current === token) refreshing.current = null
+      if (refreshing.current === request) refreshing.current = null
     }
   }
   useEffect(() => {
@@ -79,15 +87,14 @@ function App() {
     try {
       const result = await api(path, data)
       if (auth) {
-        if (!result.token) throw Error('No session returned. Please restart Dispatch.')
+        if (!result.token) throw Error('Could not sign you in. Please try again.')
         sessionStorage.dispatch = result.token
         mode(false)
         if (result.state?.user) return set(result.state)
       }
       await refresh()
     } catch (e) {
-      warn(e.name === 'TimeoutError' ? 'Request timed out. Check the Dispatch terminal and try again.' :
-        e.message === 'Failed to fetch' ? 'Cannot reach Dispatch. Check that npm start is running.' : e.message)
+      warn(e.message)
     } finally {
       if (auth) setPending('')
     }
@@ -146,10 +153,12 @@ function App() {
     [gps, notify] = useState('')
   const driver = u?.role === 'driver'
   const history = rides.filter((x) => x !== r)
-  const total = history.reduce((n, x) => n + (x.paid ? x.fare : 0), 0)
-  const due =
-    !driver &&
-    history.find((x) => x.status === 'Completed' && !x.paid && x.pricing?.method === 'online')
+  const total = state?.earnings ?? 0
+  const due = !driver && state?.due
+  function changePage(older) {
+    pages.current = older ? [...pages.current, state.nextBefore] : pages.current.slice(0, -1)
+    refresh()
+  }
   const stops = p || [
     ['Boat Club', 23.245, 77.377, 18, 40],
     ['Van Vihar', 23.23, 77.365, 9, 64],
@@ -313,7 +322,7 @@ function App() {
                   )}
                 </>
               ) : (
-                r.status !== 'Riding' && (
+                (!r.demo || r.status !== 'Riding') && (
                   <button className="light" onClick={() => act('cancel')}>
                     Cancel ride
                   </button>
@@ -442,7 +451,10 @@ function App() {
           />
         </div>
       </main>
-      {u && <History rides={history} p={p} />}
+      {u && <History rides={history} p={p}>
+        {pages.current.length > 0 && <button className="link" onClick={() => changePage(false)}>Newer rides</button>}
+        {state.nextBefore && <button className="link" onClick={() => changePage(true)}>Older rides</button>}
+      </History>}
     </>
   )
 }
