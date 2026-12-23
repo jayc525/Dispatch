@@ -8,6 +8,8 @@ module.exports = function dashboard(s, uid) {
     .filter((r) => [r.rider, r.driver].includes(user.id))
     .map((r) => ({
       ...r,
+      ...(r.demo && r.driver && !['Completed','Cancelled'].includes(r.status)
+        ? { simulation: require('./simulation').timing(r) } : {}),
       driverName: s.users.find((u) => u.id === r.driver)?.name,
       riderName: s.users.find((u) => u.id === r.rider).name,
     }))

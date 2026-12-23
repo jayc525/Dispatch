@@ -1,3 +1,4 @@
+process.env.GROQ_API_KEY = ''
 process.env.DISPATCH_STACK = '0'
 process.env.DISPATCH_SOCKET = '1'
 process.env.DISPATCH_ENGINE = 'sqlite'
@@ -85,6 +86,7 @@ test('guest, matching, permissions, dispatch and completion', async (t) => {
   await act(guest, 'book', { ...trip, quote: 'invalid' }, 400)
   await act(guest, 'book', { ...trip, quote: offer.id, fare: 1 })
   await signal
+  await call('/api/chat', login.token, { id: 1, message: 'Hello' }, 400)
   assert.equal((await state(guest)).rides[0].fare, offer.fare)
   assert.equal((await state(guest)).rides[0].pricing.id, offer.id)
   assert.equal((await state(guest)).rides[0].status, 'Offered')
@@ -190,7 +192,7 @@ test('guest, matching, permissions, dispatch and completion', async (t) => {
   })
   await t.test('documentation and malformed request handling', async () => {
     const doc = await call('/openapi.json')
-    assert.equal(Object.keys(doc.paths).length, 8)
+    assert.equal(Object.keys(doc.paths).length, 9)
     assert.equal(doc.paths['/api/payment'].post.security[0].session.length, 0)
     assert.match(await (await fetch(base + '/docs')).text(), /Dispatch API/)
     const invalid = await fetch(base + '/auth', {
@@ -200,6 +202,19 @@ test('guest, matching, permissions, dispatch and completion', async (t) => {
     })
     assert.equal(invalid.status, 400)
     assert.equal((await invalid.json()).error, 'Invalid JSON')
+  })
+  await t.test('accepted simulated ride has private driver chat', async () => {
+    const offer = await call('/api/quote', guest, trip)
+    await act(guest, 'book', { ...trip, quote: offer.id })
+    const ride = (await state(guest)).rides[0]
+    assert.ok(ride.simulation.duration >= 2000 && ride.simulation.duration <= 8000)
+    await new Promise(resolve => setTimeout(resolve, ride.simulation.duration + 250))
+    const message = { id: ride.id, message: 'Fare kitna hai?' }
+    await call('/api/chat', login.token, message, 400)
+    const answer = await call('/api/chat', guest, message)
+    assert.ok(answer.reply.includes(String(offer.fare)))
+    await act(guest, 'cancel', { id: ride.id })
+    await call('/api/chat', guest, message, 400)
   })
   await t.test('security headers and independent request quotas', async () => {
     const { headers } = await fetch(base)
@@ -466,4 +481,39 @@ test('concurrent road requests share one lookup and reuse its result', async (t)
   assert.equal(fallback.points, null)
   assert.ok(fallback.km > 0)
   assert.equal(request.mock.callCount(), 2)
+})
+
+test('demo timing, traffic and limited declines', async () => {
+  const { timing, declines } = require('./backend/shared/simulation')
+  const { progress } = await import('./frontend/geo.mjs')
+  const r = { id: 1, created: 10, status: 'Riding', driver: 1, km: 2, skipped: [], time: 0 }
+  assert.ok(timing(r).duration < timing({ ...r, km: 6 }).duration)
+  assert.ok(timing(r).duration < timing({ ...r, driver: 2 }).duration)
+  r.simulation = { duration: 20000, stop: 0.5 }
+  assert.equal(progress(r, 9500), progress(r, 10500))
+  assert.equal(progress(r, 20000), 1)
+  assert.ok(progress(r, 1000) < 0.05)
+  const s = { rides: [], users: [{ id: 1, bot: true, role: 'driver', online: true }] }
+  r.driver = 3
+  for (r.id = 1; r.id < 100 && !declines(s, r); r.id++) {}
+  assert.ok(declines(s, r))
+  assert.equal(declines({ ...s, users: [] }, r), false)
+  assert.equal(declines(s, { ...r, skipped: [3] }), false)
+})
+
+test('driver chat handles model replies and provider outages', async () => {
+  const { reply } = require('./backend/ride-service/chat')
+  const r = { driver: 1, status: 'Arrived', from: 0, to: 1 }
+  const args = ['Kahan ho?', r, [['Boat Club'], ['MP Nagar']], 'test']
+  let sent
+  const ok = async (url, options) => {
+    sent = { url, options }
+    return { ok: true, json: async () => ({ choices: [{ message: { content: 'Gate pe!' } }] }) }
+  }
+  assert.equal(await reply(...args, ok), 'Gate pe!')
+  assert.equal(sent.url, 'https://api.groq.com/openai/v1/chat/completions')
+  assert.equal(sent.options.headers.Authorization, 'Bearer test')
+  assert.equal(JSON.parse(sent.options.body).model, process.env.DISPATCH_CHAT_MODEL || 'llama-3.3-70b-versatile')
+  assert.match(await reply(...args, async () => ({ ok: false, status: 429 })), /gate pe/)
+  assert.match(await reply(...args, async () => { throw Error() }), /gate pe/)
 })

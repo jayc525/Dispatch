@@ -14,6 +14,7 @@
 !environment/config.js
 !public/
 !public/*.html
+!public/bhopal.svg
 !public/*.css
 !public/theme.js
 **/.env*

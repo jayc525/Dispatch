@@ -1,3 +1,4 @@
+const { timing, declines } = require('../shared/simulation')
 const dashboard = require('../shared/dashboard')
 const { summary, read, update, check, active, places, pending, demand, distributed, saveQuote } = require('../shared/context')
 const { match, recordPayment, searchRemaining } = require('../shared/rules')
@@ -27,7 +28,7 @@ module.exports = async function ({ post, get, notify }) {
         continue
       }
       if (!r.demo && r.status !== 'Offered') continue
-      const duration = r.demo ? (r.status === 'Riding' ? 18000 : 6000) : 60000
+      const duration = r.demo ? timing(r).duration : 60000
       delay = Math.min(delay, Number(r.changed) + duration + 1 - Date.now())
     }
     if (delay > 0 && (distributed || !rides.some(r => r.status === 'Searching'))) return delay
@@ -40,8 +41,11 @@ module.exports = async function ({ post, get, notify }) {
             match(s, r)
             if (r.status !== 'Searching') changed = true
           }
-        } else if (r.demo && elapsed > (r.status === 'Riding' ? 18000 : 6000)) {
-          advance(s, r)
+        } else if (r.demo && elapsed >= timing(r).duration) {
+          if (r.status === 'Offered' && declines(s, r)) {
+            r.skipped.push(r.driver)
+            match(s, r)
+          } else advance(s, r)
           changed = true
         } else if (r.status === 'Offered' && elapsed > 60000) {
           changed = true
@@ -62,6 +66,16 @@ module.exports = async function ({ post, get, notify }) {
     const before = req.body.before == null ? undefined : Number(req.body.before)
     check(before === undefined || (Number.isSafeInteger(before) && before > 0 && before <= 2147483647), 'Invalid history cursor')
     res.json(dashboard(await read({ uid: req.uid, before }), req.uid))
+  })
+  post('/api/chat', async (req, res) => {
+    const { id, message } = req.body
+    check(Number.isSafeInteger(id) && id > 0 && typeof message === 'string' && message.trim() && message.length <= 240)
+    const { rides } = await read({ payment: id })
+    const ride = rides[0]
+    check(ride?.rider === req.uid && ride.demo && ['Accepted', 'Arrived', 'Riding'].includes(ride.status),
+      'Chat is only available during your simulated ride.')
+    await require('../shared/context').limit('chat:' + req.uid, 15)
+    res.json({ reply: await require('./chat').reply(message.trim(), ride, places) })
   })
   const fares = require('./fares')
   post('/api/quote', async (req, res) => {

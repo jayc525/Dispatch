@@ -1,5 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react'
-import { position, along } from './geo.mjs'
+import { position, along, progress, km } from './geo.mjs'
 let loading
 function load() {
   if (!loading)
@@ -20,6 +20,7 @@ export default function City({ awaitingQuote, quoted, p, from, to, onPick, ride,
   const [online, toggle] = useState(HAS_MAP),
     [message, note] = useState('')
   const [route, setRoute] = useState(null)
+  const marker = useRef()
   const host = useRef(),
     handler = useRef(),
     car = useRef()
@@ -82,7 +83,7 @@ export default function City({ awaitingQuote, quoted, p, from, to, onPick, ride,
       .then((res) => res.json())
       .then((json) =>
         setApproach({
-          id: ride.id,
+          origin: ride.origin, id: ride.id,
           points: json.routes[0].geometry.coordinates.map(([x, y]) => [y, x]),
         }),
       )
@@ -119,7 +120,7 @@ export default function City({ awaitingQuote, quoted, p, from, to, onPick, ride,
         map.fitBounds(p.map(point), { padding: [35, 45], maxZoom: 14 })
         if (b)
           L.polyline(road?.points || [point(a), point(b)], {
-            color: '#106b63',
+            color: '#b54a2c',
             weight: 5,
             dashArray: road ? null : '7 10',
           }).addTo(map)
@@ -132,20 +133,20 @@ export default function City({ awaitingQuote, quoted, p, from, to, onPick, ride,
             fillOpacity: 1,
             fillColor:
               i === from
-                ? '#172b40'
+                ? '#202f4a'
                 : i === to
-                  ? '#106b63'
+                  ? '#b54a2c'
                   : drivers.some((d) => d.at === i)
-                    ? '#dd8700'
-                    : '#263649',
+                    ? '#ce842e'
+                    : '#536783',
           })
             .bindTooltip(label, { permanent: i === from || i === to, direction: 'top' })
             .on('click', () => handler.current?.(i))
             .addTo(map)
         })
         car.current = L.circleMarker(point(current.current || a), {
-          color: '#152f37',
-          fillColor: '#ffd24a',
+          color: '#192437',
+          fillColor: '#ffa375',
           fillOpacity: 1,
           radius: 12,
           opacity: current.current ? 1 : 0,
@@ -161,23 +162,26 @@ export default function City({ awaitingQuote, quoted, p, from, to, onPick, ride,
   }, [online, key, road?.points?.length, stops])
   useEffect(() => {
     car.current?.setStyle({ opacity: vehicle ? 1 : 0, fillOpacity: vehicle ? 1 : 0 })
-    if (!vehicle || !online) return
+    if (!vehicle) return
     const riding = ride.status === 'Riding'
     const path = riding
       ? road?.points
-      : ride.status === 'Accepted' && approach?.id === ride.id
+      : ride.status === 'Accepted' && approach?.id === ride.id && approach.origin === ride.origin
         ? approach.points
         : null
-    if (!path) {
-      car.current?.setLatLng(point(vehicle))
-      return
-    }
     const start = performance.now()
     let frame
     function animate() {
-      const t = (now - ride.time + performance.now() - start) / (riding ? 18000 : 6000)
-      car.current?.setLatLng(along(path, t))
-      if (t < 1) frame = requestAnimationFrame(animate)
+      const clock = now + performance.now() - start
+      const t = progress(ride, clock)
+      if (online && path) car.current?.setLatLng(along(path, t))
+      else {
+        const v = position(ride, p, clock)
+        car.current?.setLatLng(point(v))
+        marker.current?.setAttribute('cx', v[3] * 6)
+        marker.current?.setAttribute('cy', v[4] * 4.8)
+      }
+      if (t < 1 && ride.status !== 'Offered') frame = requestAnimationFrame(animate)
     }
     animate()
     return () => cancelAnimationFrame(frame)
@@ -187,7 +191,7 @@ export default function City({ awaitingQuote, quoted, p, from, to, onPick, ride,
   return (
     <article>
       <div className="mapbar">
-        <b>Bhopal</b>
+        <b>{ride ? "Trip map" : "Route preview"}</b>
         {HAS_MAP && (
           <button
             onClick={() => {
@@ -195,14 +199,14 @@ export default function City({ awaitingQuote, quoted, p, from, to, onPick, ride,
               toggle(!online)
             }}
           >
-            {online ? 'City diagram' : 'Street map'}
+            {online ? 'City view' : 'Street map'}
           </button>
         )}
       </div>
       {online ? (
         <div className="map" ref={host} />
       ) : (
-        <svg viewBox="0 0 600 480" aria-label="Bhopal stop diagram">
+        <div className="diagram"><svg viewBox="0 16 600 438" aria-label="Bhopal stop diagram">
           <defs>
             <pattern
               id="blocks"
@@ -211,18 +215,21 @@ export default function City({ awaitingQuote, quoted, p, from, to, onPick, ride,
               patternUnits="userSpaceOnUse"
               patternTransform="rotate(-27)"
             >
-              <rect width="55" height="34" fill="#e9e9df" stroke="#fff" strokeWidth="4" />
+              <rect width="55" height="34" fill="var(--land)" stroke="var(--street)" strokeWidth="4" />
             </pattern>
           </defs>
-          <rect width="600" height="480" fill="url(#blocks)" />
-          <path fill="#a7dce9" d="M0 0H235Q220 105 135 139T0 270Z" />
-          <text x="44" y="91">
+          <rect x="-500" y="-500" width="1600" height="1480" fill="url(#blocks)" />
+          <path fill="var(--park)" d="M-200 200 72 168 120 244 25 337-200 362ZM345 5 492-80 573 43 416 88ZM126 408 182 366 252 415 214 555 72 516ZM490 327 650 238 718 399 524 422Z"/>
+          <path d="M-190 427Q163 419 257 307T417 140L800 35M168-100Q158 101 350 205T750 550M-200 360Q180 252 206 139T241-100M320 625L366 319Q420 216 782 227" stroke="var(--street)" strokeWidth="7" fill="none"/>
+          <path fill="var(--lake)" d="M-500-500H365L235 0Q220 105 135 139T-100 260H-500Z" />
+          <path d="M-120 50H33m10 0h46m32 19h37M22 117h60m-90 20h24" stroke="#fff" opacity=".55" strokeWidth="2" />
+          <text className="lake" x="44" y="91">
             Upper Lake
           </text>
           <path
-            d="M0 370L240 264L310 72L600 20M190 480L436 372L540 172L600 162M0 300L109 193L240 264L400 295L540 172"
-            stroke="white"
-            strokeWidth="14"
+            d="M-200 450L240 264L310 72L900-30M-9 565L436 372L540 172L900 112M-54 357L109 193L240 264L400 295L540 172"
+            stroke="var(--street)"
+            strokeWidth="12"
             fill="none"
           />
           {b && (
@@ -231,9 +238,9 @@ export default function City({ awaitingQuote, quoted, p, from, to, onPick, ride,
               y1={y(a)}
               x2={x(b)}
               y2={y(b)}
-              stroke="#106b63"
+              stroke="var(--brand)"
               strokeWidth="5"
-              strokeDasharray="8 6"
+              strokeDasharray="9 7" strokeLinecap="round"
             />
           )}
           {p.map((v, i) => (
@@ -242,49 +249,51 @@ export default function City({ awaitingQuote, quoted, p, from, to, onPick, ride,
               role="button"
               tabIndex={onPick ? 0 : -1}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') onPick?.(i)
+                if (onPick && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); onPick(i) }
               }}
               onClick={() => onPick?.(i)}
               transform={'translate(' + x(v) + ' ' + y(v) + ')'}
             >
+              <circle r="23" fill="transparent" />
+              {(i === from || i === to) && <circle r="21" opacity=".17" fill="var(--brand)" />}
               <circle
-                r="11"
+                r={i === from || i === to ? 14 : 8}
                 stroke="white"
                 strokeWidth="3"
                 fill={
                   i === from
-                    ? '#172b40'
+                    ? '#202f4a'
                     : i === to
-                      ? '#106b63'
+                      ? '#b54a2c'
                       : drivers.some((d) => d.at === i)
-                        ? '#dd8700'
-                        : '#263649'
+                        ? '#ce842e'
+                        : '#536783'
                 }
               />
-              <text y={i === 3 ? 27 : -18} textAnchor="middle">
+              {(i === from || i === to) && <text className="pin" y="4" textAnchor="middle">{i === from ? 'A' : 'B'}</text>}
+              <text y={i === 3 ? 24 : -22} x={i === 3 ? 39 : 0} textAnchor="middle">
                 {v[0]}
               </text>
             </g>
           ))}
           {vehicle && (
             <circle
+              ref={marker}
               cx={x(vehicle)}
               cy={y(vehicle)}
               r="11"
-              stroke="#142636"
+              stroke="#192437"
               strokeWidth="4"
-              fill="#ffd24a"
+              fill="#ffa375"
             />
           )}
-        </svg>
+        </svg></div>
       )}
       <footer>
-        {online && road
-          ? Number(road.km).toFixed(2) + ' km by road · ~' + road.min + ' min · OSRM'
-          : online
-            ? 'Direct line · OpenStreetMap'
-            : (message ? message + ' · ' : '') + 'Offline diagram'}
-        {ride?.demo ? ' · Simulated car' : ''}
+        <span>{!b ? a[0] : from === to ? 'Select a different destination' : online && road
+          ? Number(road.km).toFixed(1) + ' km by road · ~' + road.min + ' min'
+          : km(a, b).toFixed(1) + ' km direct'}</span>
+        <span>{ride?.demo ? 'Simulated car' : online ? 'Bhopal, MP' : 'City diagram'}</span>
       </footer>
     </article>
   )

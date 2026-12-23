@@ -108,6 +108,7 @@ async function spawn(name, schemaReady = started) {
     const env = { ...process.env }
     delete env.JWT_SECRET
     delete env.ADMIN_KEY
+    if (name !== 'ride') delete env.GROQ_API_KEY
     if (dir) {
       env.DISPATCH_DB = path.join(dir, 'test.db')
       env.DISPATCH_TEST = '1'
@@ -264,6 +265,7 @@ function forward(name, route) {
 for (const route of ['/guest', '/auth']) app.post(route, forward('auth', route))
 app.get('/api/state', forward('ride', '/api/state'))
 for (const route of ['/api/quote', '/api/action']) app.post(route, forward('ride', route))
+app.post('/api/chat', forward('ride', '/api/chat'))
 app.post('/api/payment', forward('payment', '/api/payment'))
 app.use((err, req, res, next) => {
   const status = err.status || 500

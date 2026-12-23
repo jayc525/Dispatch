@@ -134,6 +134,8 @@ add(
   },
   'Use the quote id when booking. Drivers submit the current ride status to advance one stage. Riders can cancel before departure.',
 )
+add('/api/chat', 'post', 'Ask your simulated driver a question', 'session',
+  object({ reply: text }), object({ id: number, message: { type: 'string', maxLength: 240 } }))
 add(
   '/api/payment',
   'post',

@@ -1,12 +1,14 @@
 import ThemeToggle from './ThemeToggle.jsx'
 import Admin from './Admin.jsx'
 import { Checkout, History, methodName } from './Payments.jsx'
+import DriverChat from './DriverChat.jsx'
 import City from './City.jsx'
 import { nearest, km } from './geo.mjs'
 import React, { useState, useEffect } from 'react'
 import { createRoot } from 'react-dom/client'
 
 function App() {
+  const [account, openAccount] = useState(false)
   const [state, set] = useState(null),
     [error, warn] = useState(''),
     [pending, setPending] = useState(''),
@@ -89,6 +91,7 @@ function App() {
       if (auth) {
         if (!result.token) throw Error('Could not sign you in. Please try again.')
         sessionStorage.dispatch = result.token
+        openAccount(false)
         mode(false)
         if (result.state?.user) return set(result.state)
       }
@@ -139,7 +142,7 @@ function App() {
     <label>
       {label}
       <select value={val} onChange={(e) => change(+e.target.value)}>
-        {p.map(([name], i) => (
+        {stops.map(([name], i) => (
           <option key={i} value={i}>
             {name}
           </option>
@@ -151,6 +154,12 @@ function App() {
     b = p?.[r ? r.to : to]
   const [target, choose] = useState('Pickup'),
     [gps, notify] = useState('')
+  useEffect(() => {
+    if (!r?.simulation) return
+    const remaining = r.time + r.simulation.duration - state.now
+    const timer = setTimeout(refresh, Math.max(100, remaining + 50))
+    return () => clearTimeout(timer)
+  }, [r?.id, r?.time, state?.now])
   const driver = u?.role === 'driver'
   const history = rides.filter((x) => x !== r)
   const total = state?.earnings ?? 0
@@ -169,6 +178,21 @@ function App() {
     ['DB City Mall', 23.233, 77.429, 62, 52],
     ['BHEL', 23.247, 77.468, 90, 36],
   ]
+  const routeFields = (
+    <div className="fields">
+      {select('A · Pickup', from, start)}
+      <button
+        aria-label="Swap stops"
+        onClick={() => {
+          start(to)
+          end(from)
+        }}
+      >
+        ⇅
+      </button>
+      {select('B · Destination', to, end)}
+    </div>
+  )
   function pick(i) {
     if (driver || target === 'Pickup') {
       start(i)
@@ -207,11 +231,16 @@ function App() {
         <strong>
           <i>↗</i> Dispatch
         </strong>
-        <span>Bhopal, MP</span>
+        <span className="location">
+          <svg width="16" height="16" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2" fill="none" aria-hidden="true"><path d="M20 10c0 6-8 12-8 12S4 16 4 10a8 8 0 0 1 16 0Z"/><circle cx="12" cy="10" r="2.5"/></svg>
+          Bhopal, MP
+        </span>
         <ThemeToggle />
-        <a href="/docs" target="_blank" rel="noopener">
-          API docs ↗
-        </a>
+        {!u && <button disabled={!!pending} onClick={() => {
+          warn('')
+          mode(false)
+          openAccount(!account)
+        }}>{account ? 'Plan a ride' : 'Sign in'}</button>}
         {u && (
           <button
             className="light"
@@ -227,33 +256,42 @@ function App() {
       </header>
       <main>
         <section className="booking">
-          <small>{u ? (driver ? 'Driver dashboard' : 'Rider dashboard') : 'City rides'}</small>
-          {!u ? (
+          {!u && !account && <img className="scene" src="/bhopal.svg" alt="" />}
+          <small>{u ? (driver ? 'Driver dashboard' : 'Rider dashboard') : account ? 'Your account' : 'Bhopal city rides'}</small>
+          {!u ? !account ? (
             <>
               <h1>Where to?</h1>
-              <p>Pick two stops on the map to preview a trip through Bhopal.</p>
-              <button disabled={!!pending} onClick={() => send('/guest', {})}>
-                {pending === '/guest' ? 'Opening guest dashboard…' : 'Ride as a guest　→'}
+              <p>Choose your stops here or on the map.</p>
+              {routeFields}
+              <button className="primary" disabled={!!pending || from === to} onClick={() => send('/guest', {})}>
+                {from === to ? 'Choose different stops' : pending ? 'Getting ready…' : <>Ride as a guest <span aria-hidden="true">→</span></>}
               </button>
               {error && <p role="alert">{error}</p>}
-              <hr />
-              <h2>{signup ? 'Create account' : 'Sign in to ride or drive'}</h2>
+              <p className="hint">Simulated rides · No real charges</p>
+            </>
+          ) : (
+            <>
+              <h1>{signup ? 'Create account' : 'Welcome back'}</h1>
+              <p>{signup ? 'Choose a rider or driver account.' : 'Sign in to ride or drive in Bhopal.'}</p>
+              {error && <p role="alert">{error}</p>}
               <form
                 onSubmit={(e) => {
                   e.preventDefault()
                   send('/auth', { ...Object.fromEntries(new FormData(e.target)), signup })
                 }}
               >
-                <input
-                  placeholder="Full name or username"
+                <label htmlFor="username">Name or username</label>
+                <input id="username"
+                  placeholder="Enter your name"
                   aria-label="Full name or username"
                   autoComplete="username"
                   maxLength={48}
                   required
                   name="name"
                 />
-                <input
-                  placeholder="Password · 8+ characters"
+                <label htmlFor="password">Password</label>
+                <input id="password" autoComplete={signup ? 'new-password' : 'current-password'}
+                  placeholder="At least 8 characters"
                   aria-label="Password"
                   type="password"
                   required
@@ -302,6 +340,8 @@ function App() {
               <h2>
                 ₹{r.fare} · {methodName(r)}
               </h2>
+              {!driver && r.simulation && ['Accepted', 'Arrived', 'Riding'].includes(r.status) &&
+                <DriverChat key={r.id} ride={r} api={api} />}
               {driver ? (
                 <>
                   <button onClick={() => act(r.status)}>
@@ -355,19 +395,7 @@ function App() {
           ) : (
             <>
               <h1>Plan your ride</h1>
-              <div className="fields">
-                {select('Pickup', from, start)}
-                <button
-                  aria-label="Swap stops"
-                  onClick={() => {
-                    start(to)
-                    end(from)
-                  }}
-                >
-                  ⇅
-                </button>
-                {select('Destination', to, end)}
-              </div>
+              {routeFields}
               {gpsButton}
               <label className="check">
                 <input
@@ -455,6 +483,7 @@ function App() {
         {pages.current.length > 0 && <button className="link" onClick={() => changePage(false)}>Newer rides</button>}
         {state.nextBefore && <button className="link" onClick={() => changePage(true)}>Older rides</button>}
       </History>}
+      <footer className="site-foot">Dispatch · Ride simulator <a href="/docs" target="_blank" rel="noopener">API docs ↗</a></footer>
     </>
   )
 }

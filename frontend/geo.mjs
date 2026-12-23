@@ -7,17 +7,24 @@ export function nearest(places, coords) {
   const closest = Math.min(...distances)
   return closest <= 5 ? distances.indexOf(closest) : -1
 }
+export function progress(r, now) {
+  if (r.status === 'Offered') return 0
+  if (r.status === 'Arrived') return 1
+  const duration = r.simulation?.duration || (r.status === 'Riding' ? 18000 : 6000)
+  const stop = r.simulation?.stop
+  const pause = stop ? Math.min(1800, duration * 0.1) : 0
+  const moving = duration - pause
+  const elapsed = now - r.time
+  const waited = stop ? Math.max(0, Math.min(pause, elapsed - moving * stop)) : 0
+  const t = Math.max(0, Math.min(1, (elapsed - waited) / moving))
+  return t * t * (3 - 2 * t)
+}
 export function position(r, p, now) {
   if (!r?.demo || r.origin == null) return null
   const riding = r.status === 'Riding'
   const a = p[riding ? r.from : r.origin],
     b = p[riding ? r.to : r.from]
-  const t =
-    r.status === 'Offered'
-      ? 0
-      : r.status === 'Arrived'
-        ? 1
-        : Math.max(0, Math.min(1, (now - r.time) / (riding ? 18000 : 6000)))
+  const t = progress(r, now)
   return a.map((v, i) => (i ? v + (b[i] - v) * t : 'Car'))
 }
 export function along(points, t) {

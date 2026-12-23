@@ -296,7 +296,9 @@ module.exports = (initial) => {
       const [user] = await query('SELECT id,hash FROM users WHERE LOWER(name)=LOWER(?)', name)
       return user
     },
-    pending: () => query(`SELECT id,status,demo,changed FROM rides WHERE ${active}`),
+    pending: () => query(`SELECT id,status,demo,changed,driver,created,origin,pickup,
+      CASE WHEN status='Riding' THEN ${pg ? "details::jsonb #>> '{road,km}'" : "json_extract(details,'$.road.km')"} END AS km
+      FROM rides LEFT JOIN trip_prices ON ride_id=id WHERE ${active}`),
     searching: () => query("SELECT id,status FROM rides WHERE status='Searching'"),
     saveQuote: async (uid, q) => {
       await ready
