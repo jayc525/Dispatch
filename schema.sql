@@ -35,3 +35,8 @@ CREATE INDEX IF NOT EXISTS dispatch_rider_history ON rides (rider);
 CREATE INDEX IF NOT EXISTS dispatch_driver_history ON rides (driver);
 CREATE INDEX IF NOT EXISTS dispatch_pending ON rides (status,demo) WHERE status NOT IN ('Completed','Cancelled');
 CREATE INDEX IF NOT EXISTS dispatch_ride_payments ON payment_attempts (ride_id);
+
+CREATE TABLE IF NOT EXISTS request_limits (
+ bucket TEXT PRIMARY KEY, expires BIGINT NOT NULL, hits INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS request_limits_expiry ON request_limits(expires);

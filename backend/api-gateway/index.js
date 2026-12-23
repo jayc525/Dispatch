@@ -3,12 +3,8 @@ const jwt = require('jsonwebtoken')
 const { fork } = require('node:child_process')
 const fs = require('node:fs')
 const path = require('node:path')
-const random = () => require('node:crypto').randomBytes(32).toString('hex')
 const serverless = process.env.VERCEL === '1'
-const secretSeed = process.env.JWT_SECRET || (serverless ? process.env.DISPATCH_DATABASE_URL : '')
-const derive = (label) =>
-  require('node:crypto').createHmac('sha256', secretSeed).update(label).digest('hex')
-const key = process.env.JWT_SECRET || (secretSeed ? derive('dispatch-jwt') : random())
+const { key, adminKey } = require('../../environment/config').secrets(process.env)
 const app = express()
 const stack = process.env.DISPATCH_STACK === '1'
 const sockets = stack || process.env.DISPATCH_SOCKET === '1'
@@ -32,7 +28,6 @@ let io,
   closing = false,
   started = false
 const failures = new Map()
-const adminKey = process.env.ADMIN_KEY || (secretSeed ? derive('dispatch-admin') : random())
 app.adminPath = '/admin#' + adminKey
 function recover(name) {
   if (!started || closing) return
@@ -80,7 +75,7 @@ async function call(name, route, body = {}, uid, method = 'POST', metrics) {
   const worker = children.get(name)
   if (!worker?.ready) return Promise.reject(unavailable())
   return new Promise((resolve, reject) => {
-    const id = random()
+    const id = require('node:crypto').randomUUID()
     const timer = setTimeout(() => finish(unavailable()), route === 'ping' ? 3000 : 45000)
     function finish(error, data, timings) {
       if (metrics && timings) Object.assign(metrics, timings)
@@ -95,7 +90,7 @@ async function call(name, route, body = {}, uid, method = 'POST', metrics) {
     })
   })
 }
-async function spawn(name) {
+async function spawn(name, schemaReady = started) {
   if (serverless) {
     const routes = new Map()
     const register = (verb) => (route, handler) => routes.set(verb + route, handler)
@@ -111,6 +106,8 @@ async function spawn(name) {
   }
   return new Promise((resolve, reject) => {
     const env = { ...process.env }
+    delete env.JWT_SECRET
+    delete env.ADMIN_KEY
     if (dir) {
       env.DISPATCH_DB = path.join(dir, 'test.db')
       env.DISPATCH_TEST = '1'
@@ -144,12 +141,16 @@ async function spawn(name) {
       const err = msg.error ? Object.assign(Error(msg.error), { status: msg.status }) : null
       worker.pending.get(msg.id)?.(err, msg.data, msg.timings)
     })
-    child.send({ init: true, key: ['auth', 'notification'].includes(name) ? key : null })
+    child.send({ init: true, schemaReady, key: ['auth', 'notification'].includes(name) ? key : null })
   })
 }
-app.ready = Promise.all(names.map(spawn)).then(() => {
+async function startServices() {
+  // One worker commits schema changes before any other worker opens the database.
+  await spawn('auth', false)
+  await Promise.all(names.filter(name => name !== 'auth').map(name => spawn(name, true)))
   started = true
-})
+}
+app.ready = startServices()
 app.shutdown = async () => {
   if (closing) return
   closing = true
@@ -167,6 +168,19 @@ app.shutdown = async () => {
   if (dir) fs.rmSync(dir, { recursive: true, force: true, maxRetries: 4 })
 }
 const wrap = (fn) => (req, res, next) => fn(req, res).catch(next)
+app.use(require('helmet')({
+  contentSecurityPolicy: {
+    directives: {
+      defaultSrc: ["'self'"],
+      scriptSrc: ["'self'"],
+      imgSrc: ["'self'", 'data:', 'https://tile.openstreetmap.org'],
+      connectSrc: ["'self'", 'https://router.project-osrm.org'],
+      frameAncestors: ["'none'"],
+      upgradeInsecureRequests: serverless || process.env.NODE_ENV === 'production' ? [] : null,
+    },
+  },
+  referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+}))
 app.disable('x-powered-by')
 app.use((req, res, next) => app.ready.then(() => next(), next))
 app.use((req, res, next) => {
@@ -239,7 +253,12 @@ function forward(name, route) {
     const target = route === '/api/action' && req.body?.action === 'location' ? 'location' : name
     res.locals.metrics = {}
     const body = route === '/api/state' ? { before: req.query.before } : req.body
-    res.json(await call(target, route, body, req.uid, req.method, res.locals.metrics))
+    let uid = req.uid
+    if (target === 'auth') {
+      const ip = (serverless && req.get('x-vercel-forwarded-for')) || req.ip
+      uid = require('node:crypto').createHmac('sha256', key).update(route + ':' + ip).digest('hex')
+    }
+    res.json(await call(target, route, body, uid, req.method, res.locals.metrics))
   })
 }
 for (const route of ['/guest', '/auth']) app.post(route, forward('auth', route))
@@ -248,6 +267,7 @@ for (const route of ['/api/quote', '/api/action']) app.post(route, forward('ride
 app.post('/api/payment', forward('payment', '/api/payment'))
 app.use((err, req, res, next) => {
   const status = err.status || 500
+  if (status === 429) res.set('Retry-After', '60')
   if (status === 503) res.set('Retry-After', '3')
   const message =
     err.type === 'entity.parse.failed'

@@ -1,7 +1,9 @@
 const express = require('express')
 if (require.main === module && process.env.DISPATCH_SMOKE !== '1') {
   try {
-    require('./environment/config').load()
+    const config = require('./environment/config')
+    if (process.env.DISPATCH_CONTAINER === '1') config.validate(process.env)
+    else config.load()
   } catch (error) {
     console.error('Check environment/.env:', error.message)
     process.exit(1)
@@ -14,11 +16,12 @@ async function stop(code) {
   process.exit(code)
 }
 function listen(port) {
-  const server = app.listen(port, '127.0.0.1', () => {
+  const container = process.env.DISPATCH_CONTAINER === '1'
+  const server = app.listen(port, container ? '0.0.0.0' : '127.0.0.1', () => {
     app.attach(server)
     const url = 'http://127.0.0.1:' + server.address().port
     console.log('Dispatch ready', url, pg ? '[PostgreSQL]' : '[SQLite]')
-    if (!process.env.DISPATCH_SMOKE)
+    if (!container && !process.env.DISPATCH_SMOKE && process.env.NODE_ENV !== 'production' && !process.env.VERCEL)
       console.log('Private dashboard (keep this link private)', url + app.adminPath)
     console.log('API reference', url + '/docs')
     if (process.argv.includes('--open'))

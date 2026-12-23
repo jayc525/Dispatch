@@ -16,10 +16,10 @@
     "bcryptjs": "2.4.3",
     "esbuild": "0.25.12",
     "express": "4.22.3",
+    "helmet": "^9.0.0",
     "jsonwebtoken": "9.0.3",
     "kafkajs": "^2.2.4",
     "leaflet": "^1.9.4",
-    "prisma": "^6.19.3",
     "react": "18.3.1",
     "react-dom": "18.3.1",
     "redis": "^4.7.1",
@@ -29,5 +29,14 @@
   },
   "engines": {
     "node": "22.x"
+  },
+  "devDependencies": {
+    "prisma": "^6.19.3"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "deepmerge-ts": "^8.0.0",
+      "effect": "^3.22.1"
+    }
   }
 }

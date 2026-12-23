@@ -27,4 +27,14 @@ function load() {
   validate(process.env)
   if (process.env.DISPATCH_ENGINE !== 'postgres') delete process.env.DISPATCH_DATABASE_URL
 }
-module.exports = { load, validate }
+function secrets(env) {
+  const local = env.NODE_ENV !== 'production' && env.VERCEL !== '1'
+  const generate = () => require('node:crypto').randomBytes(32).toString('hex')
+  const key = env.JWT_SECRET?.trim() || (local && generate())
+  const adminKey = env.ADMIN_KEY?.trim() || (local && generate())
+  if (!key || !adminKey || key === adminKey || key === env.DISPATCH_DATABASE_URL ||
+      adminKey === env.DISPATCH_DATABASE_URL || key.length < 32 || !/^[A-Za-z0-9._~-]{32,}$/.test(adminKey))
+    throw Error('Set distinct JWT_SECRET and ADMIN_KEY values of at least 32 characters. Use a URL-safe admin key.')
+  return { key, adminKey }
+}
+module.exports = { load, validate, secrets }

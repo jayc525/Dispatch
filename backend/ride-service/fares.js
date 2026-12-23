@@ -6,7 +6,7 @@ function sharedCache() {
   if (process.env.DISPATCH_STACK !== '1') return
   if (!redis) {
     redis = require('redis').createClient({
-      url: 'redis://127.0.0.1:16379', disableOfflineQueue: true,
+      url: process.env.DISPATCH_REDIS_URL || 'redis://127.0.0.1:16379', disableOfflineQueue: true,
       socket: { connectTimeout: 1000 },
     })
     redis.on('error', () => {})

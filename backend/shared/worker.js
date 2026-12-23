@@ -9,6 +9,7 @@ process.on('message', async (message) => {
   const { id, route, method, body, uid } = message
   try {
     if (message.init) {
+      process.env.DISPATCH_SCHEMA_READY = message.schemaReady ? '1' : '0'
       if (name !== 'notification') await require('./context').ready
       wake = await require('../' + name + '-service')({
         post: register('POST'),

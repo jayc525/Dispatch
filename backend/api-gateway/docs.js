@@ -175,13 +175,15 @@ module.exports = (app) => {
       )
     })
     .join('')
+  app.get('/swagger-init.js', (req, res) =>
+    res.type('js').send('SwaggerUIBundle({dom_id:"#api",url:"/openapi.json",validatorUrl:null})'))
   app.get('/docs', (req, res) =>
     res
       .type('html')
       .send(
         '<!doctype html><meta charset="utf-8"><title>Dispatch API</title>' +
           (assets
-            ? '<link rel="stylesheet" href="/swagger-assets/swagger-ui.css"><div id="api"></div><script src="/swagger-assets/swagger-ui-bundle.js"></script><script>SwaggerUIBundle({dom_id:"#api",url:"/openapi.json",validatorUrl:null})</script>'
+            ? '<link rel="stylesheet" href="/swagger-assets/swagger-ui.css"><div id="api"></div><script src="/swagger-assets/swagger-ui-bundle.js"></script><script src="/swagger-init.js"></script>'
             : '<style>body{font:16px system-ui;max-width:960px;margin:5% auto;padding:20px}details{padding:18px;border-bottom:1px solid #ddd}summary{cursor:pointer}pre{overflow:auto}</style><h1>Dispatch API</h1><a href="/openapi.json">OpenAPI JSON</a><p>Offline reference · Install swagger-ui-dist for interactive requests.</p>' +
               fallback),
       ),

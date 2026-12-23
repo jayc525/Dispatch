@@ -14,13 +14,13 @@ if (pg) {
     transactionOptions: { maxWait: 30000, timeout: 60000 },
   })
   query = (sql, ...args) => client.$queryRawUnsafe(bind(sql), ...args)
-  transaction = (fn, readonly = false) =>
+  transaction = (fn, readonly = false, options = {}) =>
     client.$transaction(async (tx) => {
       return fn({
         all: (sql, ...args) => tx.$queryRawUnsafe(bind(sql), ...args),
         run: (sql, ...args) => tx.$executeRawUnsafe(bind(sql), ...args),
       })
-    }, readonly ? { isolationLevel: 'RepeatableRead' } : {})
+    }, readonly ? { isolationLevel: 'RepeatableRead' } : options)
 } else {
   const db = new (require('node:sqlite').DatabaseSync)(process.env.DISPATCH_DB || 'dispatch.db')
   db.exec('PRAGMA busy_timeout=10000')
@@ -224,7 +224,10 @@ async function save(db, state, previous = {}) {
 }
 
 module.exports = (initial) => {
-  const ready = transaction(async (db) => {
+  const ready = process.send && process.env.DISPATCH_SCHEMA_READY === '1'
+    ? query('SELECT 1 AS connected')
+    : transaction(prepareSchema, false, { timeout: 120000 })
+  async function prepareSchema(db) {
     // Only schema initialization and seeding need serialization across workers.
     if (pg) await db.all('SELECT 1 AS locked FROM pg_advisory_xact_lock(4314141)')
     for (const sql of schema
@@ -246,9 +249,22 @@ module.exports = (initial) => {
         }
       }
     }
-  })
+  }
   const store = {
     ready,
+    async limit(bucket, maximum) {
+      await ready
+      const now = Date.now()
+      const rows = await query(
+        `INSERT INTO request_limits(bucket,expires,hits) VALUES(?,?,1)
+         ON CONFLICT(bucket) DO UPDATE SET
+           hits=CASE WHEN request_limits.expires<=? THEN 1 ELSE request_limits.hits+1 END,
+           expires=CASE WHEN request_limits.expires<=? THEN excluded.expires ELSE request_limits.expires END
+         WHERE request_limits.expires<=? OR request_limits.hits<?
+         RETURNING hits`, bucket, now + 60000, now, now, now, maximum)
+      if (!rows.length) throw Object.assign(Error('Too many attempts. Try again in a minute.'), { status: 429 })
+      if (Math.random() < 0.01) await transaction(db => db.run('DELETE FROM request_limits WHERE expires<=?', now))
+    },
     async createUser(user) {
       await ready
       try {

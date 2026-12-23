@@ -1,14 +1,16 @@
 const dashboard = require('../shared/dashboard')
-const { createUser, check, credentials, read } = require('../shared/context')
+const { limit, createUser, check, credentials, read } = require('../shared/context')
 const bcrypt = require('bcryptjs')
 const jwt = require('jsonwebtoken')
 module.exports = async function ({ post, key }) {
   post('/guest', async (req, res) => {
+    await limit(req.uid, 10)
     const id = await createUser({ role: 'rider' })
     const state = dashboard(await read({ uid: id }), id)
     res.json({ state, token: jwt.sign({ id: state.user.id }, key, { expiresIn: '12h' }) })
   })
   post('/auth', async (req, res) => {
+    await limit(req.uid, 10)
     const { password, role, signup = false } = req.body
     check(typeof signup === 'boolean', 'Invalid registration flag')
     const name = typeof req.body.name === 'string' ? req.body.name.trim().replace(/ +/g, ' ') : ''

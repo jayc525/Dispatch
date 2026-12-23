@@ -5,7 +5,15 @@ process.env.DISPATCH_DB = ':memory:'
 const test = require('node:test')
 const assert = require('node:assert/strict')
 process.env.JWT_SECRET = require('node:crypto').randomUUID()
+process.env.ADMIN_KEY = require('node:crypto').randomUUID()
 const app = require('./server')
+test('production credentials are mandatory and independent', () => {
+  const { secrets } = require('./environment/config')
+  const env = { VERCEL: '1', JWT_SECRET: 'a'.repeat(32) }
+  assert.throws(() => secrets(env), /ADMIN_KEY/)
+  assert.throws(() => secrets({ ...env, ADMIN_KEY: env.JWT_SECRET }), /ADMIN_KEY/)
+  assert.doesNotThrow(() => secrets({ ...env, ADMIN_KEY: 'b'.repeat(32) }))
+})
 test('guest, matching, permissions, dispatch and completion', async (t) => {
   await app.ready
   t.after(() => app.shutdown())
@@ -192,6 +200,23 @@ test('guest, matching, permissions, dispatch and completion', async (t) => {
     })
     assert.equal(invalid.status, 400)
     assert.equal((await invalid.json()).error, 'Invalid JSON')
+  })
+  await t.test('security headers and independent request quotas', async () => {
+    const { headers } = await fetch(base)
+    assert.equal(headers.get('x-content-type-options'), 'nosniff')
+    const policy = headers.get('content-security-policy')
+    assert.match(policy, /tile\.openstreetmap\.org/)
+    assert.match(policy, /router\.project-osrm\.org/)
+    assert.match(policy, /script-src 'self'/)
+    for (const path of ['/auth', '/guest']) {
+      const responses = await Promise.all(Array.from({ length: 12 }, () =>
+        fetch(base + path, { method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(path === '/guest' ? {} : { ...full, password: 'incorrect' }) })))
+      const blocked = responses.filter(r => r.status === 429)
+      assert.equal(blocked.length, 11)
+      assert.equal(blocked[0].headers.get('retry-after'), '60')
+      assert.ok(responses.some(r => r.status === (path === '/guest' ? 200 : 400)))
+    }
   })
   await t.test('recover a test payment worker without duplicating settlement', async () => {
     process.kill(health.services.payment)

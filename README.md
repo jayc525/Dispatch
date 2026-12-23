@@ -131,7 +131,11 @@ Open [environment/.env.example](environment/.env.example) and save a copy as **e
 | DISPATCH_STACK | 0 | Set to 1 for Redis, Kafka and Socket.IO |
 | PORT | empty | Optional local port. Defaults to 4141 for SQLite or 4142 for PostgreSQL |
 
-Keep secrets in environment/.env only. Git ignores this file. The example stays blank for other developers. Restart the server after changes. Variables already set in your terminal take precedence.
+Production and Vercel require separate JWT_SECRET and ADMIN_KEY values. Generate each independently with `node -p "require('node:crypto').randomBytes(32).toString('hex')"` and save them in the deployment environment. Neither may reuse the database URL. Local development generates temporary values when blank, so sessions and private dashboard links expire on restart.
+
+POST /auth and POST /guest each allow 10 requests per client IP per minute. The shared database stores hashed client identifiers. A 429 response includes Retry-After.
+
+Keep local secrets in environment/.env only. Git ignores this file. The example stays blank for other developers. Restart the server after changes. Variables already set in your terminal take precedence.
 
 ### 3. Start the local demo
 
@@ -143,7 +147,22 @@ npm start
 
 Open [Dispatch](http://127.0.0.1:4141) and choose **Ride as a guest**. The command builds React and starts the gateway and six workers. If a port is occupied, use the actual URL printed in the terminal. Stop the app with **Ctrl+C** before switching modes.
 
-### 4. Run the full stack
+### 4. Run Dispatch in Docker Desktop
+
+Use Linux containers. Set DISPATCH_DATABASE_URL in environment/.env to your dedicated Neon PostgreSQL URL with SSL enabled. Keep JWT_SECRET and ADMIN_KEY distinct. Compose reads this file at runtime. The image excludes local environment files and databases.
+
+From the project root, run
+
+```sh
+docker compose --profile full up --build -d --wait --wait-timeout 240
+docker compose --profile full ps
+```
+
+Open [Dispatch](http://127.0.0.1:4142) or [health](http://127.0.0.1:4142/health). Compose starts Redis and Kafka before the app. The app runs the gateway and six workers in one container and applies the schema to Neon. No separate npm start is needed.
+
+Use `docker compose --profile full logs --tail 80 app` for startup errors and `docker compose --profile full stop` to stop the containers.
+
+### Alternative with Node on the host and infrastructure in Docker
 
 Start Docker Desktop. In **environment/.env** use these settings and replace the placeholder with your own Neon URL. Only enter the URL in your editor.
 

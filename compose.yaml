@@ -1,5 +1,29 @@
 name: jai-dispatch
 services:
+  app:
+    profiles: ["full"]
+    build: .
+    init: true
+    env_file: ./environment/.env
+    environment:
+      DISPATCH_CONTAINER: "1"
+      DISPATCH_ENGINE: postgres
+      DISPATCH_STACK: "1"
+      PORT: "4142"
+      DISPATCH_REDIS_URL: redis://redis:6379
+      DISPATCH_KAFKA_BROKER: kafka:29092
+    ports: ["127.0.0.1:4142:4142"]
+    depends_on:
+      redis:
+        condition: service_healthy
+      kafka:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://127.0.0.1:4142/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 10s
+      timeout: 6s
+      retries: 12
+      start_period: 30s
   redis:
     image: redis:7.4-alpine
     ports: ["127.0.0.1:16379:6379"]

@@ -28,7 +28,7 @@ async function ensureTopic(admin, topic) {
 
 async function start({ read, assign, places, scope }) {
   const redis = require('redis').createClient({
-    url: 'redis://127.0.0.1:16379',
+    url: process.env.DISPATCH_REDIS_URL || 'redis://127.0.0.1:16379',
     disableOfflineQueue: true,
   })
   redis.on('error', () => console.error('Redis unavailable'))
@@ -36,7 +36,7 @@ async function start({ read, assign, places, scope }) {
   const { Kafka, logLevel } = require('kafkajs')
   const kafka = new Kafka({
     clientId: 'dispatch',
-    brokers: ['127.0.0.1:19092'],
+    brokers: [process.env.DISPATCH_KAFKA_BROKER || '127.0.0.1:19092'],
     logLevel: logLevel.ERROR,
   })
   const topic = 'dispatch.search.' + scope
