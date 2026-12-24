@@ -1,3 +1,4 @@
+[![Dispatch CI](https://github.com/jayc525/Dispatch/actions/workflows/ci.yml/badge.svg)](https://github.com/jayc525/Dispatch/actions/workflows/ci.yml)
 # Dispatch
 
 ## Ride booking and driver matching in Bhopal
