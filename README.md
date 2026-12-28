@@ -368,6 +368,13 @@ A 5.1 km ride at standard demand costs ₹127. The booked fare stays fixed. If r
 
 Cash settlement occurs when the ride finishes. Online checkout supports simulated success, failure and retry. No card details, payment accounts or real transfers are involved.
 
+## Future Improvements
+
+- Implement dynamic surge pricing.
+- Add driver and rider rating systems.
+- Introduce scheduled ride bookings.
+- Improve real-time ride analytics.
+
 ## Troubleshooting and limits
 
 - **A worker stopped.** The gateway retries up to four restarts in one minute. Check the ride before retrying a write. Health checks report process responsiveness, not third-party availability.
